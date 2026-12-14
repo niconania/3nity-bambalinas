@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>3NITY · Diseña tu bambalina</title>
+<meta name="claude:search" content="Portal móvil de 3NITY para diseñar una bambalina navideña personalizada impresa en 3D. La persona escribe un nombre en letra script, elige uno de cinco fondos calados y el color, ve la pieza en 3D en vivo y envía el pedido. Estética oscura de laboratorio con verde neón y tipografía pixel; configurador de producto y carrito de compras.">
+<meta name="description" content="Diseña tu bambalina personalizada en 3D: nombre, fondo y color. Impresa por 3NITY.">
+<meta name="theme-color" content="#121312">
+<link rel="icon" href="brand/isotipo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/tokens.css">
+<link rel="stylesheet" href="css/app.css">
+<link rel="preload" href="https://cdn.jsdelivr.net/npm/@fontsource/pacifico@5.1.0/files/pacifico-latin-400-normal.woff" as="font" type="font/woff" crossorigin>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="iso" viewBox="0 0 304.55 258.71"><g fill="currentColor"><rect x="152.11" y="229.97" width="30.49" height="28.75"/><path d="M213.09,86.24V28.75h-30.49v28.75h-60.98v-28.75h-30.49v57.49h-30.49v28.75h30.49v57.49h30.49v57.49h30.49v-28.75h30.49v-28.75h30.49v-57.49h30.49v-28.75h-30.49ZM182.6,114.98h-30.49v28.75h-30.49v-28.75h30.49v-28.75h30.49v28.75Z"/><rect y="114.98" width="60.65" height="28.75"/><rect x="121.63" width="30.49" height="28.75"/><rect x="213.09" width="30.49" height="28.75"/><rect x="243.58" y="114.98" width="60.98" height="28.75"/></g></symbol>
+  <symbol id="arr" viewBox="0 0 7 5"><path fill="currentColor" shape-rendering="crispEdges" d="M4 0h1v1H4zM5 1h1v1H5zM0 2h7v1H0zM5 3h1v1H5zM4 4h1v1H4z"/></symbol>
+  <symbol id="arl" viewBox="0 0 7 5"><path fill="currentColor" shape-rendering="crispEdges" d="M2 0h1v1H2zM1 1h1v1H1zM0 2h7v1H0zM1 3h1v1H1zM2 4h1v1H2z"/></symbol>
+</svg>
+
+<div id="app">
+  <header class="top">
+    <a class="brand" href="./" aria-label="3NITY, inicio"><svg aria-hidden="true"><use href="#iso"/></svg><b>3NITY</b></a>
+    <span class="meta">Lab de bambalinas / Navidad 2026</span>
+    <button class="cart" id="cartBtn" type="button" aria-label="Ver pedido">Pedido <b id="cartCount">0</b></button>
+  </header>
+
+  <div class="main">
+    <section class="stage" aria-label="Vista previa 3D de tu bambalina">
+      <canvas id="gl"></canvas>
+      <div class="hud" aria-hidden="true">
+        <div class="tl"><span>BMB / <b id="hudIdx">01</b></span><span>Ø 80 MM · PLA</span></div>
+        <div class="tr"><span id="hudRot">ROT 0°</span><span id="hudColor">DORADO</span></div>
+        <div class="bl"><span><i class="ok"></i><b id="hudPieces">1 PIEZA</b></span><span id="hudBridges">UNIÓN TOTAL</span></div>
+        <div class="br"><span id="hudDims">80 × 88 × 3.4 MM</span><span id="hudLetter">LETRA 26 MM</span></div>
+      </div>
+      <div class="busy" id="busy" aria-hidden="true"><i></i><i></i><i></i></div>
+      <div class="hint" id="hint">Arrastra para girar</div>
+    </section>
+
+    <section class="panel" aria-label="Personaliza tu bambalina">
+      <nav class="steps" role="tablist">
+        <button type="button" role="tab" data-go="0" aria-selected="true"><span>1</span>Nombre</button>
+        <button type="button" role="tab" data-go="1" aria-selected="false"><span>2</span>Fondo</button>
+        <button type="button" role="tab" data-go="2" aria-selected="false"><span>3</span>Color</button>
+      </nav>
+
+      <div class="body" id="panelBody">
+        <div class="step on" data-step="0">
+          <div class="block">
+            <label class="label" for="name">Escribe el nombre <em id="count">0/14</em></label>
+            <input class="name" id="name" type="text" inputmode="text" autocomplete="off" autocapitalize="words" spellcheck="false" maxlength="14" placeholder="Escribe aquí">
+            <p class="warn hidden" id="warn"></p>
+            <p class="help">Letra script continua: <b>los puntos de la i y la j, las tildes y la ñ quedan unidos</b> al nombre para que la bambalina salga en una sola pieza.</p>
+          </div>
+          <div class="block">
+            <div class="label">Posición del nombre</div>
+            <div class="opts two" role="radiogroup" aria-label="Posición del nombre">
+              <button type="button" class="opt" role="radio" data-rot="0" aria-checked="true">
+                <svg class="ico" viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="15" fill="none" stroke="#8A877F" stroke-width="2"/><rect x="5" y="16.5" width="26" height="3" fill="#44FF02"/></svg>
+                <span><strong>Recto</strong><small>0°</small></span>
+              </button>
+              <button type="button" class="opt" role="radio" data-rot="1" aria-checked="false">
+                <svg class="ico" viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="15" fill="none" stroke="#8A877F" stroke-width="2"/><rect x="5" y="16.5" width="26" height="3" fill="#44FF02" transform="rotate(-25 18 18)"/></svg>
+                <span><strong>Inclinado</strong><small>25°</small></span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="step" data-step="1">
+          <div class="label">Elige el fondo <em id="themeName">Copos de nieve</em></div>
+          <div class="themes" id="themes" role="radiogroup" aria-label="Fondo"></div>
+        </div>
+
+        <div class="step" data-step="2">
+          <div class="block">
+            <div class="label">Color de la bambalina</div>
+            <div class="swatches" id="colors" role="radiogroup" aria-label="Color de la bambalina"></div>
+          </div>
+          <div class="block">
+            <button type="button" class="toggle" id="hiToggle" role="switch" aria-checked="false">
+              <span class="sx" aria-hidden="true"></span>
+              <span><strong style="display:block;font:500 13px/1.3 var(--font-mono);letter-spacing:.04em">Resaltar el nombre en otro color</strong><small class="meta" id="hiSub">Ahora: todo de un solo color</small></span>
+            </button>
+          </div>
+          <div class="block hidden" id="hiBlock">
+            <div class="label">Color del nombre</div>
+            <div class="swatches" id="hiColors" role="radiogroup" aria-label="Color del nombre"></div>
+          </div>
+          <div class="summary" id="summary"></div>
+        </div>
+      </div>
+
+      <div class="actions">
+        <div class="price"><span class="meta">C/U</span><b id="unitPrice">$4.50</b></div>
+        <button type="button" class="btn ghost icon hidden" id="prev" aria-label="Paso anterior"><svg class="arr" aria-hidden="true"><use href="#arl"/></svg></button>
+        <button type="button" class="btn primary" id="next">Siguiente <svg class="arr" aria-hidden="true"><use href="#arr"/></svg></button>
+      </div>
+    </section>
+  </div>
+</div>
+
+<section class="intro" id="intro">
+  <div class="inner">
+    <div class="meta">3NITY / Impresión 3D · Edición Navidad</div>
+    <h1>Tu nombre,<br><em>impreso en 3D.</em></h1>
+    <p>Diseña tu bambalina en tres pasos: nombre, fondo y color. Mírala girar mientras la creas y la imprimimos para ti.</p>
+    <div class="row">
+      <div class="tag"><span class="meta">C/U</span><b id="introPrice">$4.50</b></div>
+      <button type="button" class="btn primary" id="start">Diseñar mi bambalina <svg class="arr" aria-hidden="true"><use href="#arr"/></svg></button>
+    </div>
+    <div class="foot meta"><span>Vista previa en vivo</span><span>Ø 80 mm · 1 pieza</span></div>
+  </div>
+</section>
+
+<div id="layer"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/clipper-lib@6.4.2/clipper.js"></script>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

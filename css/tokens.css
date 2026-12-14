@@ -1,0 +1,70 @@
+/* ============================================================
+   3NITY — TOKENS · Portal de bambalinas
+   Basado en el design system 3NITY (System 09° / Brutalist Minimalism),
+   modo "black fond + neon glow": noche, laboratorio, sol verde radial.
+   ============================================================ */
+@font-face { font-family: "Clesmont"; src: url("../fonts/Clesmont.otf") format("opentype"); font-display: swap; }
+@font-face { font-family: "Montech V.02"; src: url("../fonts/MONTECHV02-Regular.ttf") format("truetype"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Montech V.02"; src: url("../fonts/MONTECHV02-Medium.ttf") format("truetype"); font-weight: 500; font-display: swap; }
+@font-face { font-family: "Montech V.02"; src: url("../fonts/MONTECHV02-SemiBold.ttf") format("truetype"); font-weight: 600; font-display: swap; }
+@font-face { font-family: "Urbanist"; src: url("../fonts/urbanist-latin-400-normal.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Urbanist"; src: url("../fonts/urbanist-latin-500-normal.woff2") format("woff2"); font-weight: 500; font-display: swap; }
+@font-face { font-family: "Urbanist"; src: url("../fonts/urbanist-latin-600-normal.woff2") format("woff2"); font-weight: 600; font-display: swap; }
+/* Letra del nombre (la misma que se imprime) */
+@font-face { font-family: "Nombre Script"; src: url("https://cdn.jsdelivr.net/npm/@fontsource/pacifico@5.1.0/files/pacifico-latin-400-normal.woff") format("woff"); font-display: swap; }
+
+:root {
+  color-scheme: dark;
+  /* marca */
+  --tn-lime: #44FF02;
+  --tn-lime-soft: #A7EA21;
+  --tn-magenta: #DC0073;
+  --tn-cobalt: #1B2CC1;
+  --tn-black: #1E1F1E;
+  --tn-cream: #FFF8F0;
+  --tn-ink: #0A0B0A;
+
+  /* superficies (oscuro por defecto) */
+  --bg: #121312;
+  --bg-2: #171817;
+  --surface: #1C1D1C;
+  --surface-2: #232423;
+  --hairline: #2E2F2E;
+  --fg: var(--tn-cream);
+  --fg-2: #C9C3B9;
+  --fg-mute: #8A877F;
+  --accent: var(--tn-lime);
+  --accent-ink: #0E0F0E;
+  --danger: var(--tn-magenta);
+
+  /* tipografía */
+  --font-display: "Clesmont", "Space Grotesk", "Helvetica Neue", system-ui, sans-serif;
+  --font-mono: "Montech V.02", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  --font-body: "Urbanist", system-ui, sans-serif; /* textos largos, como en el landing de 3NITY */
+  --font-num: var(--font-display); /* cifras: precio, total, código */
+  --font-name: "Nombre Script", cursive;
+  --tracking-meta: 0.18em;
+  --tracking-label: 0.12em;
+
+  /* espacio (grilla de 4px) */
+  --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 24px; --s-6: 32px; --s-7: 48px;
+
+  /* forma: esquinas rectas, píxeles no se doblan */
+  --r-0: 0px;
+  --r-pix: 2px;
+
+  /* brillos (en oscuro no hay sombras suaves: hay halo neón) */
+  --glow-lime: 0 0 0 1px rgba(68, 255, 2, 0.55), 0 0 28px rgba(68, 255, 2, 0.35);
+  --glow-soft: 0 0 24px rgba(68, 255, 2, 0.18);
+  --shadow-block: 4px 4px 0 0 var(--tn-cream);
+
+  /* movimiento: chasquido, no flotación */
+  --ease-snap: cubic-bezier(0.7, 0, 0.3, 1);
+  --ease-tech: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --dur-fast: 120ms;
+  --dur: 240ms;
+  --dur-slow: 480ms;
+
+  --grid-cell: 32px;
+  --tap: 48px;
+}
