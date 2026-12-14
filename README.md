@@ -92,15 +92,15 @@ BMB-1214-7QK_02_Begona_x1_nombre-dorado.stl  ← …y nombre
 
 ### Google Apps Script (recomendado)
 
-Los pedidos salen desde la propia cuenta de Gmail de 3NITY, hasta unos 18 MB por
-correo (si un pedido pesa más, llega en varios correos marcados "parte 1 de 2",
-etc.). Se instala una sola vez siguiendo `apps-script/LEEME.md` y luego se pega la
-URL `/exec` en `js/config.js`.
+**Es lo que está activo.** Los pedidos salen desde la propia cuenta de Gmail de
+3NITY, hasta unos 18 MB por correo (si un pedido pesa más, llega en varios correos
+marcados "parte 1 de 2", etc.). El script está instalado en la cuenta
+3nityccs@gmail.com y su URL `/exec` está en `js/config.js`. Para cambiar el script,
+ver `apps-script/LEEME.md`.
 
 ### FormSubmit (respaldo)
 
-Es lo que usa el portal mientras `js/config.js` no tenga la URL de Apps Script.
-Límite: 10 MB por correo. En la prueba del 14 de diciembre de 2026 FormSubmit no
+Para volver a usarlo, pon `modo: 'formsubmit'` en `js/config.js`. Límite: 10 MB por correo. En la prueba del 14 de diciembre de 2026 FormSubmit no
 respondió a tiempo, así que no conviene depender de él en el bazar.
 
 ---

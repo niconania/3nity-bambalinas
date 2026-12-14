@@ -7,11 +7,11 @@ export const CONFIG = {
   correo: '3nityccs@gmail.com',
 
   // Cómo se envían los pedidos:
-  //  'formsubmit' -> usa FormSubmit (ya activado para el correo de arriba). Límite: 10 MB por envío.
-  //  'appsscript' -> usa tu propio Google Apps Script (ver apps-script/LEEME.md). Sin límite práctico.
+  //  'appsscript' -> Google Apps Script de 3nityccs@gmail.com (ver apps-script/LEEME.md). ~18 MB por correo.
+  //  'formsubmit' -> FormSubmit (respaldo). Límite: 10 MB por correo.
   envio: {
-    modo: 'formsubmit',
-    appsScriptUrl: '',
+    modo: 'appsscript',
+    appsScriptUrl: 'https://script.google.com/macros/s/AKfycbyU9H1zu3AyxUxrTSYCzOPEolO7vZN-CJKLTh4agLH4qGo4k6zxOM8sOSKjnenCkXHO/exec',
   },
 
   precio: 4.5, // USD por bambalina
