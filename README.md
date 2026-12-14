@@ -141,7 +141,9 @@ si se agrega un color, también hay que agregar su filamento ahí.
 - Repositorio: <https://github.com/niconania/3nity-bambalinas>
 
 Cada vez que se sube un cambio a la rama `main`, GitHub Pages actualiza el portal
-en un minuto. Genera un **código QR** con la dirección del portal para el stand.
+en un minuto. Antes de subirlo, cambia el número `v=…` de `index.html` (en los
+estilos, en `js/app.js` y en el mapa de importación): así los navegadores bajan
+los archivos nuevos en vez de usar su copia guardada, que dura 10 minutos. Genera un **código QR** con la dirección del portal para el stand.
 
 ---
 
