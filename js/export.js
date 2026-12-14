@@ -68,11 +68,11 @@ function terrace(levels) {
   return weld(tris);
 }
 
-// Suelda vértices que quedaron a menos de 3 micras (redondeos de Clipper) y quita
+// Suelda vértices que quedaron a menos de 8 micras (redondeos de Clipper) y quita
 // los triángulos que se vuelven degenerados. La soldadura es en planta (x, y) y
 // vale para todas las alturas, así una pared nunca queda a medias.
-function weld(tris, tol = 0.003) {
-  const cell = 0.01;
+function weld(tris, tol = 0.008) {
+  const cell = 0.02;
   const grid = new Map();
   const memo = new Map();
   const rep = (x, y) => {

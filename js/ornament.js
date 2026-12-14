@@ -11,12 +11,13 @@ import { themeById, ribbon, bez } from './themes.js';
 export const DIM = {
   R: 40, // radio exterior del aro (bambalina de 80 mm)
   band: 3.2, // ancho del aro
-  base: 2.2, // todo lo que existe tiene al menos este espesor
-  mid: 3.0, // aro, colgante y adornos principales
-  high: 3.8, // relieves de los adornos (centros, sombreros, bayas...)
-  name: 5.2, // el nombre: lo más alto de la pieza
+  base: 2.0, // todo lo que existe tiene al menos este espesor (fondos, colinas, cintas)
+  mid: 3.0, // aro, colgante y adornos de apoyo
+  high: 4.2, // protagonistas en relieve: copos, estrellas, Santa, muñeco, moño
+  name: 5.4, // el nombre: lo más alto de la pieza
   gap: 1.2, // aire entre el nombre y los adornos
   bridge: 1.35, // ancho de los puentes de unión
+  bite: 1.4, // cuánto entra el nombre en el aro por cada lado
 };
 DIM.Ri = DIM.R - DIM.band;
 const D = Math.PI / 180;
@@ -113,33 +114,68 @@ function crossings(paths, y) {
   return lo === Infinity ? null : [lo, hi];
 }
 
+// El nombre se escala para ir de un borde interno del aro al otro: se busca el
+// mayor tamaño que cabe en el círculo (con el mordisco "bite" dentro del aro) y
+// se desliza a lo largo de su renglón hasta que toca los dos lados.
 function placeName(name, theme, rotDeg) {
   const T = outline(name);
   const spec = theme.text[rotDeg] || theme.text[0];
   const th = rotDeg * D;
   const u = [Math.cos(th), Math.sin(th)], n = [-Math.sin(th), Math.cos(th)];
-  const c = [0, spec.y];
-  const Rfit = DIM.R + 1.5; // los nombres largos cruzan el aro y asoman por fuera
-  const [t0, t1] = roots(c, u, Rfit);
-  const mid = (t0 + t1) / 2;
-  const anchor = [c[0] + u[0] * mid, c[1] + u[1] * mid];
   const { minX, maxX, minY, maxY } = T.box;
   const w = maxX - minX, h = maxY - minY;
-  const s = Math.min((t1 - t0) / w, spec.h / h);
   const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
+  const local0 = T.paths.map((p) => p.map(({ X, Y }) => [X / SCALE - cx, Y / SCALE - cy]));
+  const q = [];
+  for (const p of local0) for (const [x, y] of p) q.push([u[0] * x + n[0] * y, u[1] * x + n[1] * y]);
+  const Rf = DIM.Ri + DIM.bite;
+  // mayor escala con la que todos los puntos quedan dentro de Rf, con el centro en c
+  const fit = (c) => {
+    const k = c[0] * c[0] + c[1] * c[1] - Rf * Rf;
+    let s = Infinity;
+    for (const [x, y] of q) {
+      const a = x * x + y * y;
+      if (a < 1e-6) continue;
+      const b = c[0] * x + c[1] * y;
+      const r = (-b + Math.sqrt(b * b - a * k)) / a;
+      if (r < s) s = r;
+    }
+    return s;
+  };
+  const at = (t) => [u[0] * t, spec.y + u[1] * t];
+  let bt = 0, bs = fit(at(0));
+  for (let t = -14; t <= 14; t += 2) {
+    const v = fit(at(t));
+    if (v > bs) { bs = v; bt = t; }
+  }
+  for (let st = 1; st > 0.01; st /= 2) {
+    for (const dt of [-st, st]) {
+      const v = fit(at(bt + dt));
+      if (v > bs) { bs = v; bt += dt; }
+    }
+  }
+  const s = Math.min(bs, spec.hmax / h);
+  const anchor = at(bt);
 
   // coordenadas locales (mm, sin rotar) y mundo
-  const local = T.paths.map((p) => p.map(({ X, Y }) => [(X / SCALE - cx) * s, (Y / SCALE - cy) * s]));
+  const local = local0.map((p) => p.map(([x, y]) => [x * s, y * s]));
   const toWorld = ([x, y]) => [anchor[0] + u[0] * x + n[0] * y, anchor[1] + u[1] * x + n[1] * y];
   const world = local.map((p) => P(p.map(toWorld)));
 
-  // Conectores: si el nombre no llega al aro, un trazo caligráfico lo continúa
-  // hasta el aro (a la izquierda baja como una entrada, a la derecha sube como
-  // una salida de pluma).
+  // ¿cada extremo ya muerde el aro?
+  const touches = { '-1': false, 1: false };
+  for (const p of local) for (const pt of p) {
+    const [wx, wy] = toWorld(pt);
+    if (Math.hypot(wx, wy) >= DIM.Ri + 0.45) touches[pt[0] < 0 ? -1 : 1] = true;
+  }
+
+  // Solo si el nombre llegó a su altura máxima y no alcanza el aro, un trazo
+  // caligráfico corto continúa la letra hasta el borde.
   const xh = T.xh * s, base = (0 - cy) * s;
   const bw = Math.min(2.1, Math.max(1.5, xh * 0.18));
   const bars = [];
   for (const side of [-1, 1]) {
+    if (touches[side]) continue;
     let best = null;
     for (let k = 0; k <= 9; k++) {
       const yl = base + xh * (0.1 + k * 0.06);
@@ -154,8 +190,8 @@ function placeName(name, theme, rotDeg) {
     if (!rin) continue;
     const tin = side < 0 ? rin[0] : rin[1];
     const gapLen = side * (tin - best.x);
-    if (gapLen < 0.25) continue; // ya toca el aro
-    const drop = side * Math.min(3.2, xh * 0.34, gapLen * 0.28);
+    if (gapLen < 0.25) continue;
+    const drop = side * Math.min(2.4, xh * 0.25, gapLen * 0.28);
     const yE = best.yl + drop;
     const bE = [anchor[0] + n[0] * yE, anchor[1] + n[1] * yE];
     const rE = roots(bE, u, DIM.R - DIM.band * 0.5);
@@ -166,7 +202,7 @@ function placeName(name, theme, rotDeg) {
     const pts = bez(S, [S[0] + dx * 0.5, S[1]], [E[0] - dx * 0.45, E[1]], E, 32).map(toWorld);
     bars.push(...ribbon(pts, (t) => Math.max(1.35, bw * (1.1 - 0.32 * Math.sin(Math.PI * t)))));
   }
-  return { world, bars, scale: s, height: h * s, width: w * s };
+  return { world, bars, scale: s, height: h * s, width: w * s, conectores: bars.length ? (touches[-1] ? 0 : 1) + (touches[1] ? 0 : 1) : 0 };
 }
 
 // ---------- construcción completa ----------
@@ -183,7 +219,7 @@ export function buildOrnament({ name, theme: themeId, rot = 0 }) {
   const ring = diff(disk(R), disk(Ri));
   const ringMid = diff(disk(R), disk(Ri + 1.1));
   const text = name ? placeName(name, theme, rotDeg) : { world: [], bars: [], scale: 0, height: 0 };
-  const nameBody = inter(offset(text.world, 0.12), disk(R + 3));
+  const nameBody = offset(text.world, 0.12);
 
   // adornos por nivel: los de adentro se recortan al aro, los de afuera rompen el borde
   const deco = theme.decor({ R, Ri, rotDeg });
@@ -255,6 +291,7 @@ export function buildOrnament({ name, theme: themeId, rot = 0 }) {
       bridges,
       ms: Math.round(performance.now() - t0),
       letra: text.height ? +text.height.toFixed(1) : 0,
+      conectores: text.conectores || 0,
       ancho: (maxX - minX) / SCALE,
       alto: (maxY - minY) / SCALE,
       box: { minX: minX / SCALE, maxX: maxX / SCALE, minY: minY / SCALE, maxY: maxY / SCALE },

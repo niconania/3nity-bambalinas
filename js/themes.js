@@ -1,29 +1,70 @@
 // Los 5 fondos de la bambalina, con relieve por niveles.
-// Cada adorno se dibuja en mm (centro del aro en 0,0) y se reparte en tres alturas:
+// Cada adorno se dibuja en mm (centro del aro en 0,0) y se reparte en alturas:
 //   base · mid · high (ver DIM en ornament.js). El nombre queda por encima de todo.
+// "groove" baja una zona hasta la base (tallado) y "hole" la cala de lado a lado.
 // "inside" se recorta al aro; "outside" puede romper el borde y sobresalir de la silueta.
-// Con el nombre a 25° los fondos sin "suelo" se giran junto con el nombre; los que
-// tienen suelo (bosque, muñeco) se recomponen para dejarle sitio.
-import { P, union, diff, inter, offset, miter, stroke, circle, ellipse, star, rect, transform, rotatePaths } from './poly.js';
+// El nombre ocupa la franja central de borde a borde; los adornos viven arriba y abajo.
+// Con el nombre a 25° la escena se gira con él, pero lo que tiene peso (árboles,
+// muñeco, guirnaldas) se mantiene vertical.
+import { P, union, diff, inter, offset, miter, stroke, circle, ellipse, star, rect, transform, SCALE } from './poly.js';
 
 const D = Math.PI / 180;
 const pol = (a, r) => [Math.cos(a * D) * r, Math.sin(a * D) * r];
 const lerp = (a, b, t) => a + (b - a) * t;
-const L = () => ({ base: [], mid: [], high: [] });
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const KEYS = ['base', 'mid', 'high', 'groove', 'hole'];
+const L = () => ({ base: [], mid: [], high: [], groove: [], hole: [] });
 function put(dst, src) {
-  for (const k of ['base', 'mid', 'high']) if (src[k]) dst[k].push(src[k]);
+  for (const k of KEYS) if (src[k] && src[k].length) dst[k].push(src[k]);
   return dst;
 }
-// Gira todos los niveles de un grupo de adornos alrededor del centro del aro.
-// Con mirror, primero se refleja (izquierda <-> derecha) para dejar libre el lado
-// hacia el que sube el nombre.
-function turn(g, deg, mirror = false) {
-  if (!deg) return g;
-  const flip = (ps) => (mirror ? ps.map((p) => p.map(({ X, Y }) => ({ X: -X, Y })).reverse()) : ps);
-  const out = {};
-  for (const k of ['base', 'mid', 'high']) out[k] = (g[k] || []).map((x) => rotatePaths(flip(union(x)), deg * D));
+function flat(x, out = []) {
+  if (!x || !x.length) return out;
+  if (x[0] && x[0].X !== undefined) {
+    if (x.length > 2) out.push(x);
+    return out;
+  }
+  for (const y of x) flat(y, out);
   return out;
 }
+// Polígono dibujado a mano, siempre antihorario (así nunca se cancela al unirlo).
+function S(pts) {
+  let a = 0;
+  for (let i = 0; i < pts.length; i++) {
+    const [x1, y1] = pts[i], [x2, y2] = pts[(i + 1) % pts.length];
+    a += x1 * y2 - x2 * y1;
+  }
+  return P(a < 0 ? [...pts].reverse() : pts);
+}
+// Mueve, gira, escala o refleja caminos de Clipper (x, y en mm).
+function xform(paths, { x = 0, y = 0, rot = 0, s = 1, flip = false } = {}) {
+  const c = Math.cos(rot), sn = Math.sin(rot);
+  return flat(paths).map((p) => {
+    const q = p.map(({ X, Y }) => {
+      const px = (flip ? -X : X) * s, py = Y * s;
+      return { X: Math.round(px * c - py * sn + x * SCALE), Y: Math.round(px * sn + py * c + y * SCALE) };
+    });
+    return flip ? q.reverse() : q;
+  });
+}
+function xg(g, o) {
+  const out = L();
+  for (const k of KEYS) out[k] = g[k] && g[k].length ? xform(union(g[k]), o) : [];
+  return out;
+}
+// Gira todo un grupo alrededor del centro del aro (con mirror, primero lo refleja).
+const turn = (g, deg, mirror = false) => (deg ? xg(g, { rot: deg * D, flip: mirror }) : g);
+const spin = (deg) => (x, y) => {
+  const c = Math.cos(deg * D), s = Math.sin(deg * D);
+  return [x * c - y * s, x * s + y * c];
+};
+const finish = (inside, outside) => ({
+  inside,
+  outside,
+  holes: [...flat(inside.hole), ...flat(outside.hole)],
+  grooves: [...flat(inside.groove), ...flat(outside.groove)],
+});
+
 const poly = (n, cx, cy, r, rot = 0) => {
   const pts = [];
   for (let i = 0; i < n; i++) {
@@ -33,9 +74,7 @@ const poly = (n, cx, cy, r, rot = 0) => {
   return P(pts);
 };
 const dot = (x, y, r) => P(circle(x, y, r, Math.max(16, Math.round(r * 14))));
-
-// Posición de un adorno: apoyado por dentro del aro, o montado sobre el borde.
-const inner = (ctx, ang, ext, over = 1.7) => pol(ang, ctx.Ri + over - ext);
+// Posición sobre el aro (push negativo: hacia adentro).
 const onRim = (ctx, ang, push = -2.5) => pol(ang, ctx.R + push);
 
 // Trazo de ancho variable a lo largo de una polilínea. w(t) con t de 0 a 1.
@@ -53,7 +92,7 @@ export function ribbon(pts, w0, w1) {
   }
   // remate redondo para que no queden puntas frágiles
   const caps = [pts[0], pts[pts.length - 1]].map((p, i) => dot(p[0], p[1], wf(i) / 2));
-  return union(P([...left, ...right.reverse()]), caps);
+  return union(S([...left, ...right.reverse()]), caps);
 }
 export const bez = (p0, p1, p2, p3, n = 40) => {
   const out = [];
@@ -66,37 +105,48 @@ export const bez = (p0, p1, p2, p3, n = 40) => {
   }
   return out;
 };
+// Termina una polilínea en un rizo (espiral) tangente. dir 1 gira a la izquierda.
+function curl(pts, r, turns = 1.1, dir = 1, shrink = 0.62, n = 36) {
+  const [ex, ey] = pts[pts.length - 1], [px, py] = pts[pts.length - 2];
+  let dx = ex - px, dy = ey - py;
+  const l = Math.hypot(dx, dy) || 1;
+  dx /= l; dy /= l;
+  const cx = ex - dy * r * dir, cy = ey + dx * r * dir;
+  const a0 = Math.atan2(ey - cy, ex - cx);
+  const out = [...pts];
+  for (let i = 1; i <= n; i++) {
+    const t = i / n;
+    const a = a0 + dir * t * turns * Math.PI * 2;
+    const rr = r * (1 - shrink * t);
+    out.push([cx + Math.cos(a) * rr, cy + Math.sin(a) * rr]);
+  }
+  return out;
+}
+// Arco de circunferencia (grados).
+const arc = (cx, cy, r, a0, a1, n = 30) => Array.from({ length: n + 1 }, (_, i) => {
+  const a = lerp(a0, a1, i / n) * D;
+  return [cx + Math.cos(a) * r, cy + Math.sin(a) * r];
+});
+// Remolino caligráfico: grueso en el centro, fino en las puntas.
+const swirl = (pts, w = 1.9) => ribbon(pts, (t) => Math.max(1.05, w * (0.55 + 0.45 * Math.sin(Math.PI * Math.min(1, t * 1.15)))));
 
 // Ráfaga de viento: una línea ondulada que nace en el aro y termina en un rizo.
-function gust(ctx, { from, to, y0, amp = 1.6, curl = 4.2, turns = 1.15, dir = 1, w = 1.9, phase = 0 }) {
+function gust({ from, to, y0, amp = 1.6, curlR = 4.2, turns = 1.15, dir = 1, w = 1.9, phase = 0 }) {
   const pts = [];
-  const xs = from, xe = to;
-  const n = 46;
-  for (let i = 0; i <= n; i++) {
-    const t = i / n;
-    const x = lerp(xs, xe, t);
-    pts.push([x, y0 + amp * Math.sin(t * Math.PI * 1.6 + phase) * (1 - t * 0.4)]);
+  for (let i = 0; i <= 46; i++) {
+    const t = i / 46;
+    pts.push([lerp(from, to, t), y0 + amp * Math.sin(t * Math.PI * 1.6 + phase) * (1 - t * 0.4)]);
   }
-  // el rizo: espiral que se cierra hacia adentro
-  const [ex, ey] = pts[pts.length - 1];
-  const sgn = Math.sign(xe - xs);
-  const cx = ex, cy = ey + dir * curl;
-  const a0 = Math.atan2(ey - cy, ex - cx);
-  const m = 40;
-  for (let i = 1; i <= m; i++) {
-    const t = i / m;
-    const a = a0 + sgn * dir * t * turns * Math.PI * 2;
-    const r = curl * (1 - 0.62 * t);
-    pts.push([cx + Math.cos(a) * r, cy + Math.sin(a) * r]);
-  }
-  const total = pts.length - 1;
-  return ribbon(pts, (t) => (t < n / total ? w : lerp(w, w * 0.62, (t - n / total) / (1 - n / total))));
+  const sgn = Math.sign(to - from);
+  const all = curl(pts, curlR, turns, dir * sgn, 0.62, 40);
+  const k = 46 / (all.length - 1);
+  return ribbon(all, (t) => (t < k ? w : lerp(w, w * 0.62, (t - k) / (1 - k))));
 }
 
-// ---------- copos de nieve: cuatro diseños distintos ----------
-function flake(cx, cy, r, aim, kind = 'royal', wMul = 1) {
-  const w = Math.min(1.75, Math.max(1.05, r * 0.12)) * wMul;
-  const lines = [], high = [];
+// ---------- copos de nieve: altos, con el centro tallado ----------
+function flake(cx, cy, r, aim, kind = 'royal') {
+  const w = clamp(r * 0.12, 1.1, 1.9);
+  const lines = [], body = [], groove = [];
   const at = (a, t) => [cx + Math.cos(a) * r * t, cy + Math.sin(a) * r * t];
   const branch = (a, t, len, ang = 52) => {
     const [bx, by] = at(a, t);
@@ -107,88 +157,129 @@ function flake(cx, cy, r, aim, kind = 'royal', wMul = 1) {
   };
   const B = {
     royal: [[0.36, 0.3], [0.6, 0.26], [0.8, 0.16]],
-    fern: [[0.26, 0.22, 46], [0.42, 0.25, 46], [0.58, 0.21, 46], [0.73, 0.15, 46], [0.87, 0.08, 46]],
     crystal: [[0.64, 0.25, 62], [0.84, 0.15, 62]],
+    plume: [[0.42, 0.2, 38], [0.6, 0.3, 38], [0.8, 0.2, 38]],
     mini: [[0.5, 0.3]],
   }[kind];
+  const rot = aim * D;
   for (let k = 0; k < 6; k++) {
-    const a = (aim + k * 60) * D;
+    const a = rot + (k * Math.PI) / 3;
     lines.push([[cx, cy], at(a, 1)]);
     for (const [t, len, ang] of B) branch(a, t, len, ang);
     if (kind === 'royal') {
-      const [tx, ty] = at(a, 0.92);
-      high.push(P(transform([[0, -1], [1.8, 0], [0, 1], [-1.8, 0]].map(([x, y]) => [x * r * 0.085, y * r * 0.085]), { x: tx, y: ty, rot: a })));
-      const [mx, my] = at(a, 0.48);
-      high.push(dot(mx, my, Math.max(0.75, r * 0.055)));
+      const [tx, ty] = at(a, 0.93);
+      body.push(S(transform([[0, -1], [1.8, 0], [0, 1], [-1.8, 0]].map(([x, y]) => [x * r * 0.085, y * r * 0.085]), { x: tx, y: ty, rot: a })));
     }
   }
-  const mid = [stroke(lines, w)];
-  const rot = aim * D;
   if (kind === 'royal') {
-    mid.push(poly(6, cx, cy, r * 0.3, rot));
-    high.push(diff(poly(6, cx, cy, r * 0.25, rot + Math.PI / 6), poly(6, cx, cy, r * 0.12, rot)));
+    body.push(poly(6, cx, cy, r * 0.3, rot));
+    if (r >= 9) groove.push(diff(poly(6, cx, cy, r * 0.22, rot + Math.PI / 6), poly(6, cx, cy, r * 0.14, rot + Math.PI / 6)));
   }
-  if (kind === 'fern') high.push(diff(poly(6, cx, cy, r * 0.25, rot), poly(6, cx, cy, r * 0.1, rot)));
   if (kind === 'crystal') {
-    mid.push(poly(6, cx, cy, r * 0.48, rot));
-    high.push(diff(poly(6, cx, cy, r * 0.38, rot), poly(6, cx, cy, r * 0.2, rot + Math.PI / 6)));
+    body.push(poly(6, cx, cy, r * 0.46, rot));
+    if (r >= 8) groove.push(diff(poly(6, cx, cy, r * 0.35, rot), poly(6, cx, cy, r * 0.26, rot)));
   }
-  if (kind === 'mini') high.push(poly(6, cx, cy, r * 0.22, rot));
-  return { mid: union(mid), high: union(high) };
+  if (kind === 'plume') body.push(poly(6, cx, cy, r * 0.22, rot + Math.PI / 6));
+  if (kind === 'mini') body.push(poly(6, cx, cy, r * 0.24, rot));
+  return { high: union(stroke(lines, w), body), groove: union(groove) };
 }
 
-// ---------- estrellas en terrazas: halo bajo, estrella, corazón alto ----------
-const stepStar = (cx, cy, ro, aim = 90, inn = 0.56, halo = 0) => {
-  const s = P(star(cx, cy, ro, ro * 0.45, 5, aim * D));
-  return {
-    base: halo ? offset(s, halo, miter) : undefined,
-    mid: s,
-    high: P(star(cx, cy, ro * inn, ro * inn * 0.45, 5, aim * D)),
-  };
-};
-const sparkle = (cx, cy, ro, aim = 90) => ({
-  mid: union(P(star(cx, cy, ro, ro * 0.24, 4, aim * D)), P(star(cx, cy, ro * 0.55, ro * 0.22, 4, (aim + 45) * D))),
-  high: P(star(cx, cy, ro * 0.48, ro * 0.14, 4, aim * D)),
-});
-
-// Cometa: estrella con tres estelas que se curvan y se funden con el aro.
-function comet(ctx, ang, dist, sweep, dir, ro) {
-  const out = L();
-  for (const k of [-1, 0, 1]) {
-    const r0 = dist + k * 4.4, sw = sweep + k * 12, pts = [];
-    for (let i = 0; i <= 44; i++) {
-      const t = i / 44;
-      const th = ang + dir * (4 + t * sw);
-      pts.push(pol(th, lerp(r0, ctx.Ri + 1.0, t ** 1.7)));
-    }
-    out[k ? 'base' : 'mid'].push(ribbon(pts, 2.5 - Math.abs(k) * 0.5, 1.2));
-    if (k === 0) [0.3, 0.55, 0.78].forEach((t) => {
-      const p = pts[Math.round(t * 44)];
-      out.high.push(dot(p[0], p[1], 1.25 - t * 0.4));
-    });
+// ---------- estrellas ----------
+// Estrella de 5 puntas alta, con su contorno interior tallado y un halo más bajo.
+function star5(cx, cy, ro, aim = 90, halo = 0) {
+  const s = P(star(cx, cy, ro, ro * 0.46, 5, aim * D));
+  const out = { high: s };
+  if (halo) out.mid = offset(s, halo, miter);
+  if (ro >= 5.5) {
+    const a = P(star(cx, cy, ro * 0.56, ro * 0.56 * 0.46, 5, aim * D));
+    out.groove = diff(offset(a, 0.38, miter), offset(a, -0.38, miter));
   }
-  const [x, y] = pol(ang, dist);
-  put(out, stepStar(x, y, ro, ang + dir * 90 + 180, 0.56, 1.0));
   return out;
 }
-
-function moon(cx, cy, r, aim) {
-  const [ox, oy] = pol(aim + 180 + 30, r * 0.55);
-  const c = diff(P(circle(cx, cy, r)), P(circle(cx + ox, cy + oy, r * 0.84)));
-  return { mid: c, high: offset(c, -0.9) };
-}
-function heart(cx, cy, size) {
-  const shape = (s, dy = 0) => {
-    const pts = [];
-    for (let i = 0; i < 64; i++) {
-      const t = (i / 64) * Math.PI * 2;
-      const x = 16 * Math.sin(t) ** 3;
-      const y = 13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t);
-      pts.push([cx + (x / 17) * s, cy + dy + (y / 17) * s]);
+const sparkle = (cx, cy, ro, aim = 90) => ({
+  high: union(P(star(cx, cy, ro, ro * 0.26, 4, aim * D)), P(star(cx, cy, ro * 0.55, ro * 0.24, 4, (aim + 45) * D))),
+});
+// Rama de pino: tallo con agujas largas inclinadas hacia la punta.
+function bough(pts, { needle = 4.2, w = 1.15, gap = 1.45, ang = 42, stem = 1.7, lvl = 'base', tip = false } = {}) {
+  const even = [pts[0]];
+  let left = gap;
+  for (let i = 1; i < pts.length; i++) {
+    const [ax, ay] = pts[i - 1], [bx, by] = pts[i];
+    const seg = Math.hypot(bx - ax, by - ay);
+    let pos = 0;
+    while (seg - pos >= left) {
+      pos += left;
+      even.push([lerp(ax, bx, pos / seg), lerp(ay, by, pos / seg)]);
+      left = gap;
     }
-    return P(pts);
+    left -= seg - pos;
+  }
+  const needles = [];
+  for (let i = 1; i < even.length; i++) {
+    const [ax, ay] = even[i - 1], [bx, by] = even[Math.min(even.length - 1, i + 1)];
+    const a = Math.atan2(by - ay, bx - ax);
+    const t = i / (even.length - 1);
+    const l = tip ? needle * (1 - 0.6 * t) : needle * (0.45 + 0.55 * Math.sin(Math.PI * Math.min(1, 0.15 + t * 0.95)));
+    const [px, py] = even[i];
+    for (const s of [-1, 1]) {
+      const b = a + s * ang * D;
+      needles.push([[px, py], [px + Math.cos(b) * l, py + Math.sin(b) * l]]);
+    }
+  }
+  const out = { mid: stroke([pts], stem) };
+  out[lvl] = lvl === 'mid' ? union(out.mid, stroke(needles, w)) : stroke(needles, w);
+  return out;
+}
+// Bola de Navidad con su tapita y un brillo tallado.
+function bauble(cx, cy, r) {
+  return {
+    high: union(dot(cx, cy, r), P(rect(cx - r * 0.38, cy + r * 0.82, cx + r * 0.38, cy + r * 1.22))),
+    groove: stroke([arc(cx, cy, r * 0.62, 105, 165, 10)], 0.7),
   };
-  return { mid: shape(size), high: shape(size * 0.55, size * 0.08) };
+}
+
+// ---------- Santa en su trineo y sus renos (silueta en relieve alto) ----------
+function reindeer() {
+  const sh = [];
+  sh.push(S(ellipse(0, 0, 4.4, 2.0, 6 * D, 40)));
+  sh.push(stroke([[[2.4, 0.7], [4.2, 2.5], [5.3, 3.6]]], 2.0));
+  sh.push(S(ellipse(6.1, 3.8, 1.8, 1.0, -16 * D, 28)));
+  sh.push(S([[4.9, 4.4], [3.9, 5.3], [5.3, 4.9]]));
+  sh.push(stroke([
+    [[5.3, 4.5], [4.8, 6.1], [3.7, 7.5]], [[4.8, 6.1], [5.8, 7.4]], [[4.2, 6.9], [3.2, 6.6]],
+  ], 0.95));
+  sh.push(stroke([
+    [[2.6, -1.0], [4.4, -2.7], [6.3, -2.6]], [[1.7, -1.4], [3.1, -3.4], [4.8, -4.0]],
+    [[-2.8, -1.0], [-5.0, -2.3], [-7.3, -1.9]], [[-2.0, -1.5], [-3.8, -3.3], [-6.0, -3.9]],
+  ], 1.05));
+  sh.push(S(ellipse(-4.6, 0.9, 1.1, 0.6, 35 * D, 16)));
+  return union(sh);
+}
+function sleigh() {
+  const sh = [];
+  const run = curl([[-15.5, 0], [-6, 0], [0.4, 0]], 1.7, 0.8, 1, 0.3, 20);
+  sh.push(stroke([run], 1.05));
+  sh.push(stroke([[[-12.2, 0], [-12.2, 2.2]], [[-4.6, 0], [-4.6, 2.2]]], 0.95));
+  sh.push(S([[-14.4, 1.8], [-3.0, 1.8], [-1.2, 2.6], [-0.4, 4.4], [-0.9, 5.7], [-2.1, 5.5], [-2.7, 4.4], [-10.4, 4.2], [-12.0, 6.4], [-13.4, 8.0], [-15.3, 7.6], [-15.1, 5.0]]));
+  sh.push(dot(-7.6, 6.3, 2.6)); // Santa
+  sh.push(dot(-6.9, 9.5, 1.5)); // cabeza
+  sh.push(S([[-8.4, 10.1], [-5.6, 10.4], [-8.2, 12.6], [-9.8, 12.2]])); // gorro
+  sh.push(dot(-10.0, 11.9, 0.8)); // pompón
+  sh.push(stroke([[[-6.4, 7.1], [-3.3, 6.8]]], 1.15)); // brazo con las riendas
+  sh.push(dot(-11.7, 7.2, 2.8)); // saco de regalos
+  sh.push(S([[-12.6, 9.4], [-11.3, 9.6], [-11.0, 10.8], [-12.8, 10.6]]));
+  return union(sh);
+}
+// Trineo + dos renos + arneses, en coordenadas locales (mirando a la derecha).
+function santaGroup() {
+  const r1 = [9.6, 4.2], r2 = [21.2, 7.6];
+  const sh = [sleigh(), xform(reindeer(), { x: r1[0], y: r1[1] }), xform(reindeer(), { x: r2[0], y: r2[1] })];
+  sh.push(stroke([
+    [[-0.8, 4.0], [r1[0] + 2.8, r1[1] + 0.2]],
+    [[r1[0] + 3.4, r1[1] + 0.6], [r2[0] + 2.8, r2[1] + 0.2]],
+    [[-3.3, 6.8], [r1[0] + 4.6, r1[1] + 2.6]],
+  ], 0.9));
+  return union(sh);
 }
 // Pino de tres pisos con las puntas de las ramas nevadas.
 function pine(cx, by, h, w, snow = false) {
@@ -198,15 +289,56 @@ function pine(cx, by, h, w, snow = false) {
     const base = by + h * 0.16 + i * h * 0.25;
     const hw = (w / 2) * (1 - i * 0.24);
     const apex = i === 2 ? by + h : base + h * 0.42;
-    parts.push(P([[cx - hw, base], [cx - hw * 0.35, base + h * 0.07], [cx, base + h * 0.035], [cx + hw * 0.35, base + h * 0.07], [cx + hw, base], [cx, apex]]));
+    parts.push(S([[cx - hw, base], [cx - hw * 0.35, base + h * 0.07], [cx, base + h * 0.035], [cx + hw * 0.35, base + h * 0.07], [cx + hw, base], [cx, apex]]));
     if (snow) {
-      // nieve sobre cada piso: una franja en la parte alta del triángulo
       const top = apex, sh = (apex - base) * 0.42;
-      caps.push(P([[cx - hw * 0.42, top - sh], [cx - hw * 0.14, top - sh * 0.78], [cx, top - sh * 0.92], [cx + hw * 0.16, top - sh * 0.74], [cx + hw * 0.42, top - sh], [cx, top]]));
+      caps.push(S([[cx - hw * 0.42, top - sh], [cx - hw * 0.14, top - sh * 0.78], [cx, top - sh * 0.92], [cx + hw * 0.16, top - sh * 0.74], [cx + hw * 0.42, top - sh], [cx, top]]));
     }
   }
   return { tree: union(parts), snow: union(caps) };
 }
+function cabin(cx, by, s) {
+  const out = L();
+  const w = 9 * s, h = 6.2 * s;
+  out.mid.push(P(rect(cx - w / 2, by, cx + w / 2, by + h)));
+  out.high.push(S([[cx - w / 2 - 1.6 * s, by + h - 0.4 * s], [cx + w / 2 + 1.6 * s, by + h - 0.4 * s], [cx + w / 2 - 0.4 * s, by + h + 4.6 * s], [cx - w / 2 + 0.4 * s, by + h + 4.6 * s]]));
+  const chx = cx + w * 0.26;
+  out.mid.push(P(rect(chx - 0.9 * s, by + h + 2.0 * s, chx + 0.9 * s, by + h + 6.4 * s)));
+  out.hole.push(P(rect(cx - w * 0.36, by + h * 0.36, cx - w * 0.36 + 2.6 * s, by + h * 0.36 + 2.4 * s)));
+  out.groove.push(P(rect(cx + w * 0.08, by, cx + w * 0.08 + 2.6 * s, by + h * 0.62)));
+  return out;
+}
+
+// ---------- muñeco de nieve ----------
+// Origen en la base del muñeco; mide ~28 mm de alto con el sombrero.
+function snowman() {
+  const out = L();
+  const yB = 7.0, rB = 7.4, rH = 4.9, yH = yB + rB + rH - 1.6;
+  out.mid.push(dot(0, yB, rB), dot(0, yH, rH));
+  const top = yH + rH;
+  // sombrero de copa con cinta tallada y una hojita de acebo
+  out.high.push(P(rect(-5.7, top - 1.2, 5.7, top + 0.2)), S([[-3.7, top], [3.7, top], [3.4, top + 5.4], [-3.4, top + 5.4]]));
+  out.groove.push(P(rect(-3.6, top + 0.9, 3.6, top + 1.8)));
+  out.high.push(S(ellipse(4.3, top + 1.6, 1.6, 0.8, 25 * D, 16)), dot(3.2, top + 1.3, 0.95));
+  // zanahoria
+  out.high.push(S([[0.3, yH + 0.4], [6.2, yH - 0.6], [0.3, yH - 1.1]]));
+  // bufanda: vuelta al cuello y punta colgando
+  const ny = yB + rB - 0.9;
+  out.high.push(ribbon(arc(0, ny + 6.5, 7.6, 238, 302, 16), 2.4, 2.4));
+  out.high.push(ribbon(bez([2.6, ny - 0.4], [3.4, ny - 2.6], [5.0, ny - 4.2], [5.6, ny - 6.4], 14), 2.5, 2.2));
+  // brazos de ramita: uno saludando
+  out.high.push(stroke([
+    [[-6.0, yB + 3.4], [-11.0, yB + 7.8]], [[-9.6, yB + 6.6], [-9.9, yB + 9.2]], [[-11.0, yB + 7.8], [-12.9, yB + 8.2]],
+    [[6.0, yB + 3.0], [11.4, yB + 1.2]], [[10.1, yB + 1.7], [11.2, yB + 3.7]], [[11.4, yB + 1.2], [12.9, yB + 0.1]],
+  ], 1.15));
+  // ojos y botones calados, sonrisa tallada
+  out.hole.push(dot(-1.6, yH + 1.3, 0.78), dot(1.6, yH + 1.3, 0.78));
+  out.hole.push(dot(0, yB + 3.0, 0.85), dot(0, yB - 0.4, 0.85), dot(0, yB - 3.8, 0.85));
+  out.groove.push(stroke([arc(0, yH + 0.4, 2.6, 215, 325, 12)], 0.72));
+  return out;
+}
+
+// ---------- moño, cortinas y acebo ----------
 function holly(x, y, len, wid, ang) {
   const up = [[0, 0]], dn = [];
   [0.1, 0.24, 0.38, 0.52, 0.66, 0.8, 0.92].forEach((t, i) => {
@@ -214,26 +346,11 @@ function holly(x, y, len, wid, ang) {
     up.push([t * len, w]);
     dn.unshift([t * len, -w]);
   });
-  const leaf = P(transform([...up, [len, 0], ...dn], { x, y, rot: ang * D }));
+  const leaf = S(transform([...up, [len, 0], ...dn], { x, y, rot: ang * D }));
   const vein = stroke([transform([[len * 0.12, 0], [len * 0.84, 0]], { x, y, rot: ang * D })], 0.8);
   return { base: leaf, mid: diff(offset(leaf, -0.25), vein), vein: inter(vein, offset(leaf, -0.6)) };
 }
 const berry = (x, y, r) => ({ mid: dot(x, y, r), high: dot(x - r * 0.18, y + r * 0.18, r * 0.6) });
-// Ramita de pino: tallo con agujas a los lados.
-function sprig(pts, len = 3.2) {
-  const needles = [];
-  for (let i = 1; i < pts.length - 1; i++) {
-    const [ax, ay] = pts[i - 1], [bx, by] = pts[i + 1];
-    const a = Math.atan2(by - ay, bx - ax);
-    const [px, py] = pts[i];
-    const l = len * (0.75 + 0.25 * Math.sin((i / pts.length) * Math.PI));
-    for (const s of [-1, 1]) {
-      const b = a + s * 58 * D;
-      needles.push([[px, py], [px + Math.cos(b) * l, py + Math.sin(b) * l]]);
-    }
-  }
-  return union(stroke([pts], 1.3), stroke(needles, 1.0));
-}
 // Guirnalda de luces: un cable que cuelga entre dos puntos del aro con bombillos.
 function lights(p0, p1, sag, n) {
   const out = L();
@@ -250,80 +367,20 @@ function lights(p0, p1, sag, n) {
     let tx = bx - ax, ty = by - ay;
     const l = Math.hypot(tx, ty);
     tx /= l; ty /= l;
-    const nx = ty, ny = -tx; // normal hacia abajo
+    const nx = ty, ny = -tx;
     const [px, py] = pts[j];
     const tilt = Math.atan2(ny, nx) + (i % 2 ? 0.22 : -0.22);
     const ux = Math.cos(tilt), uy = Math.sin(tilt);
     const at = (d) => [px + ux * d, py + uy * d];
     const [sx, sy] = at(1.3);
-    out.high.push(P(transform([[-1.0, -1.15], [1.0, -1.15], [1.0, 1.15], [-1.0, 1.15]], { x: sx, y: sy, rot: tilt + Math.PI / 2 })));
+    out.high.push(S(transform([[-1.0, -1.15], [1.0, -1.15], [1.0, 1.15], [-1.0, 1.15]], { x: sx, y: sy, rot: tilt + Math.PI / 2 })));
     const [bx2, by2] = at(4.1);
     out.mid.push(P(ellipse(bx2, by2, 2.9, 2.0, tilt, 40)));
     out.high.push(P(ellipse(bx2 - ux * 0.4 + uy * 0.5, by2 - uy * 0.4 - ux * 0.5, 1.2, 0.7, tilt, 24)));
   }
   return out;
 }
-function snowman(cx, by, s) {
-  const rB = 7.4 * s, rH = 4.8 * s;
-  const yB = by + rB, yH = yB + rB + rH - 1.6 * s;
-  const out = L();
-  out.mid.push(P(circle(cx, yB, rB)), P(circle(cx, yH, rH)));
-  const arm = (dir) => {
-    const x0 = cx + dir * rB * 0.78, y0 = yB + rB * 0.45;
-    return [[[x0, y0], [x0 + dir * 6.6 * s, y0 + 4.9 * s]], [[x0 + dir * 4.5 * s, y0 + 3.4 * s], [x0 + dir * 5.2 * s, y0 + 6.0 * s]]];
-  };
-  out.mid.push(stroke([...arm(-1), ...arm(1)], 1.15 * s));
-  const hy = yH + rH * 0.72;
-  out.high.push(P(rect(cx - 5.6 * s, hy - 0.4 * s, cx + 5.6 * s, hy + 1.2 * s)), P(rect(cx - 3.5 * s, hy + 1.0 * s, cx + 3.5 * s, hy + 5.6 * s)));
-  out.high.push(P([[cx + rH * 0.5, yH + 0.5 * s], [cx + rH + 3.8 * s, yH - 0.3 * s], [cx + rH * 0.5, yH - 1.2 * s]]));
-  // bufanda con la punta al viento
-  const sy = yB + rB - 1.2 * s;
-  out.high.push(P(rect(cx - rH - 0.6 * s, sy - 1.0 * s, cx + rH + 0.6 * s, sy + 1.5 * s)));
-  out.high.push(ribbon(bez([cx - rH + 0.6 * s, sy], [cx - rH - 2.5 * s, sy - 1.5 * s], [cx - rH - 3.2 * s, sy - 3.5 * s], [cx - rH - 5.2 * s, sy - 4.6 * s], 16), 2.2 * s, 1.5 * s));
-  out.holes = [
-    dot(cx - 1.6 * s, yH + 1.2 * s, 0.8 * s),
-    dot(cx + 1.5 * s, yH + 1.2 * s, 0.8 * s),
-    dot(cx + 0.3 * s, yB + 2.8 * s, 0.9 * s),
-    dot(cx + 0.3 * s, yB - 0.6 * s, 0.9 * s),
-    dot(cx + 0.3 * s, yB - 4.0 * s, 0.9 * s),
-  ];
-  // banda del sombrero y sonrisa en bajo relieve
-  out.groove = union(
-    P(rect(cx - 3.5 * s, hy + 1.9 * s, cx + 3.5 * s, hy + 2.9 * s)),
-    stroke([[[cx - 1.8 * s, yH - 1.6 * s], [cx - 0.6 * s, yH - 2.4 * s], [cx + 0.7 * s, yH - 2.4 * s], [cx + 1.9 * s, yH - 1.6 * s]]], 0.7),
-  );
-  return out;
-}
-function gift(cx, by, w, h) {
-  const out = L();
-  out.mid.push(P(rect(cx - w / 2, by, cx + w / 2, by + h)));
-  out.high.push(P(rect(cx - w / 2 - 0.9, by + h - 0.2, cx + w / 2 + 0.9, by + h + 1.9)));
-  out.high.push(P(rect(cx - 0.95, by, cx + 0.95, by + h + 1.9)));
-  for (const sgn of [-1, 1]) {
-    const ex = cx + sgn * 2.4, ey = by + h + 3.3;
-    out.high.push(diff(P(ellipse(ex, ey, 2.7, 1.6, sgn * -25 * D, 32)), P(ellipse(ex, ey, 1.4, 0.6, sgn * -25 * D, 24))));
-  }
-  return out;
-}
-function cabin(cx, by, s) {
-  const out = L();
-  const w = 9 * s, h = 6.2 * s;
-  out.mid.push(P(rect(cx - w / 2, by, cx + w / 2, by + h)));
-  // tejado con nieve que desborda
-  out.high.push(P([[cx - w / 2 - 1.6 * s, by + h - 0.4 * s], [cx + w / 2 + 1.6 * s, by + h - 0.4 * s], [cx + w / 2 - 0.4 * s, by + h + 4.6 * s], [cx - w / 2 + 0.4 * s, by + h + 4.6 * s]]));
-  // chimenea y humo en espiral
-  const chx = cx + w * 0.26;
-  out.mid.push(P(rect(chx - 0.9 * s, by + h + 2.0 * s, chx + 0.9 * s, by + h + 6.6 * s)));
-  const smoke = [];
-  for (let i = 0; i <= 30; i++) {
-    const t = i / 30;
-    smoke.push([chx + Math.sin(t * Math.PI * 2.2) * 1.8 * s * t + t * 2.5 * s, by + h + 6.6 * s + t * 8 * s]);
-  }
-  out.base.push(ribbon(smoke, 1.5, 1.0));
-  const holes = [P(rect(cx - w * 0.36, by + h * 0.36, cx - w * 0.36 + 2.6 * s, by + h * 0.36 + 2.4 * s))];
-  const groove = P(rect(cx + w * 0.08, by, cx + w * 0.08 + 2.6 * s, by + h * 0.62));
-  return { layers: out, holes, groove };
-}
+// Moño que hace de colgante.
 function bow(ctx) {
   const yb = ctx.R + 1.6;
   const out = L();
@@ -333,10 +390,43 @@ function bow(ctx) {
     out.mid.push(diff(P(ellipse(cx, cy, 8.8, 5.6, rot)), hole));
     out.high.push(diff(offset(hole, 1.1), hole));
     const tail = [[1.0, yb + 0.8], [17.8, ctx.R - 1.0], [15.0, ctx.R - 3.4], [15.6, ctx.R - 6.6], [0.8, yb - 3.2]].map(([x, y]) => [s * x, y]);
-    out.mid.push(P(s > 0 ? tail : tail.reverse()));
+    out.mid.push(S(tail));
   }
   out.high.push(P(ellipse(0, yb + 0.8, 4.3, 4.7)));
-  return { layers: out, holes: [dot(0, yb + 1.4, 1.6)] };
+  out.hole.push(dot(0, yb + 1.4, 1.6));
+  return out;
+}
+// Cortina (festón) colgando entre dos puntos, con pliegues tallados.
+function swag(a, b, sagTop, sagBot, folds = 2) {
+  const n = 44, top = [], bot = [];
+  const yAt = (t, k) => {
+    const y = lerp(a[1], b[1], t);
+    return y - lerp(sagTop * 4 * t * (1 - t), sagBot * Math.pow(4 * t * (1 - t), 0.8), k);
+  };
+  for (let i = 0; i <= n; i++) {
+    const t = i / n;
+    top.push([lerp(a[0], b[0], t), yAt(t, 0)]);
+    bot.push([lerp(a[0], b[0], t), yAt(t, 1)]);
+  }
+  const body = S([...top, ...bot.reverse()]);
+  const lines = [];
+  for (let f = 1; f <= folds; f++) {
+    const k = f / (folds + 1), pts = [];
+    for (let i = 5; i <= n - 5; i++) pts.push([lerp(a[0], b[0], i / n), yAt(i / n, k)]);
+    lines.push(pts);
+  }
+  return { mid: body, groove: inter(stroke(lines, 0.75), offset(body, -0.55)) };
+}
+// Roseta que recoge la cortina, con su borla.
+function rosette(cx, cy, r, tail = 7) {
+  const petals = [];
+  for (let i = 0; i < 6; i++) petals.push(dot(cx + Math.cos(i * 60 * D) * r * 0.55, cy + Math.sin(i * 60 * D) * r * 0.55, r * 0.46));
+  const tassel = ribbon(bez([cx, cy], [cx + 0.6, cy - tail * 0.35], [cx - 0.6, cy - tail * 0.7], [cx, cy - tail], 14), 2.6, 1.6);
+  return {
+    high: union(petals, dot(cx, cy, r * 0.5)),
+    mid: union(tassel, dot(cx, cy - tail - 0.6, 1.7)),
+    groove: diff(dot(cx, cy, r * 0.42), dot(cx, cy, r * 0.42 - 0.72)),
+  };
 }
 
 // ---------- los 5 fondos ----------
@@ -345,136 +435,152 @@ export const THEMES = [
     id: 'copos',
     nombre: 'Ventisca de copos',
     corto: 'Copos',
-    text: { 0: { y: 3, h: 26 }, 25: { y: 3, h: 24 } },
+    text: { 0: { y: 0, hmax: 44 }, 25: { y: 0, hmax: 44 } },
     decor(ctx) {
       const inside = L(), outside = L();
-      // el copo protagonista, montado sobre el aro y saliéndose del marco
-      put(outside, flake(...onRim(ctx, 48, -2.2), 15.5, 48 + 30, 'royal', 1.05));
-      // un segundo copo asoma por la izquierda
-      put(outside, flake(...onRim(ctx, 196, -0.6), 8.6, 196, 'crystal'));
-      // ráfagas de viento con rizo en la parte baja
-      inside.mid.push(gust(ctx, { from: -38, to: 6, y0: -17.5, amp: 1.4, curl: 4.0, dir: 1, w: 1.9, phase: 0.4 }));
-      inside.mid.push(gust(ctx, { from: 38, to: -9, y0: -27.5, amp: 1.2, curl: 3.4, dir: 1, w: 1.7, phase: 2.2 }));
-      // copos que viajan con el viento
-      put(inside, flake(19.5, -19.5, 7.6, 12, 'crystal'));
-      put(inside, flake(-21, -27.5, 4.8, 30, 'mini'));
-      put(inside, flake(4, -32.5, 3.6, 0, 'mini'));
-      put(inside, flake(-21.5, 23.5, 7.0, 100, 'royal'));
-      put(inside, flake(-8.5, 30.5, 3.8, 10, 'mini'));
-      for (const [x, y, r] of [[-14, -22, 1.0], [11, -26, 0.9], [27, -12, 0.8], [-30, 12, 0.9], [-12, 22.5, 0.8]]) inside.high.push(dot(x, y, r));
-      return { inside: turn(inside, ctx.rotDeg, true), outside: turn(outside, ctx.rotDeg, true) };
+      // dos copos grandes arriba, montados sobre el aro y saliéndose del marco
+      put(outside, flake(...onRim(ctx, 50, -2.2), 17, 0, 'royal'));
+      put(outside, flake(...onRim(ctx, 132, -3.6), 13.5, 0, 'crystal'));
+      put(inside, flake(...pol(100, 35.2), 3.9, 10, 'mini'));
+      // abajo: ráfagas de viento con rizo y copos que viajan con ellas
+      inside.mid.push(gust({ from: -40, to: 3, y0: -21.5, amp: 1.4, curlR: 4.0, dir: 1, w: 1.9, phase: 0.4 }));
+      inside.mid.push(gust({ from: 40, to: -8, y0: -29.8, amp: 1.2, curlR: 3.4, dir: -1, w: 1.7, phase: 2.2 }));
+      put(outside, flake(...onRim(ctx, 214, -1.2), 10, 8, 'plume'));
+      put(outside, flake(...onRim(ctx, 326, -2.0), 8.8, 20, 'royal'));
+      put(inside, flake(...pol(238, 33.2), 4.4, 30, 'mini'));
+      put(inside, flake(...pol(279, 33.6), 3.6, 0, 'mini'));
+      for (const [x, y, r] of [[13, -24.5, 1.1], [-6, -27.6, 1.0], [22, 21.5, 1.0]]) inside.high.push(dot(x, y, r));
+      return finish(turn(inside, ctx.rotDeg, true), turn(outside, ctx.rotDeg, true));
     },
   },
   {
     id: 'estrellas',
-    nombre: 'Constelación y cometa',
+    nombre: 'Estrella de Navidad',
     corto: 'Estrellas',
-    text: { 0: { y: 2, h: 26 }, 25: { y: 2, h: 24 } },
+    text: { 0: { y: 0, hmax: 44 }, 25: { y: 0, hmax: 44 } },
     decor(ctx) {
       const inside = L(), outside = L();
-      // estrella protagonista en tres terrazas, saliéndose por arriba a la izquierda
-      const [hx, hy] = onRim(ctx, 128, -1.4);
-      put(outside, stepStar(hx, hy, 12.8, 128 + 8, 0.52, 1.3));
-      // destellos que la acompañan por fuera
-      put(outside, sparkle(...onRim(ctx, 150, 4.2), 3.4, 150));
-      // constelación arriba a la derecha: estrellas unidas por líneas finas
-      const nodes = [[5, 34.2, 2.6], [14.5, 27.5, 3.6], [24.5, 27.5, 2.8], [29.5, 18.8, 3.4], [37.8, 13.0, 2.0]];
-      inside.base.push(stroke([nodes.map(([x, y]) => [x, y])], 1.2));
-      nodes.forEach(([x, y, r], i) => {
-        if (i % 2) put(inside, stepStar(x, y, r + 1.2, 90 + i * 9, 0.5, 0.7));
-        else put(inside, sparkle(x, y, r + 1.4, 90 + i * 20));
-      });
-      // cometa que barre la parte baja y se funde con el aro
-      put(inside, comet(ctx, -40, 24.5, 92, -1, 7.6));
-      // planeta con anillo a la izquierda
-      const [px, py] = [-26, -13];
-      inside.mid.push(dot(px, py, 4.6));
-      inside.high.push(diff(P(ellipse(px, py, 9.2, 2.9, -22 * D, 72)), P(ellipse(px, py, 7.0, 1.6, -22 * D, 72))));
-      inside.high.push(diff(dot(px, py, 4.6), P(ellipse(px, py - 0.6, 8.0, 3.2, -22 * D, 72))));
-      put(inside, sparkle(-31, 3, 3.0, 90));
-      return { inside: turn(inside, ctx.rotDeg), outside: turn(outside, ctx.rotDeg) };
+      // estrella grande saliéndose por arriba a la izquierda
+      put(outside, star5(...onRim(ctx, 130, -2.4), 12.5, 104, 1.1));
+      // remolinos que nacen de ella y cruzan la parte alta con estrellas
+      inside.mid.push(swirl(curl(bez([-13, 27], [-3, 20.5], [6, 35], [16, 28.5], 32), 3.6, 1.05, -1), 2.7));
+      inside.mid.push(swirl(curl(bez([-14, 22.5], [-6, 15.8], [4, 17], [9.5, 21.5], 26), 2.8, 1.0, 1), 2.1));
+      put(inside, star5(3.2, 33.8, 3.6, 82));
+      put(outside, star5(...onRim(ctx, 34, -3.2), 7.6, 98, 0.9));
+      put(outside, sparkle(...onRim(ctx, 60, 1.0), 6.0, 90));
+      put(inside, sparkle(-4.8, 32.4, 2.8, 90));
+      // abajo: dos ramas de pino que nacen detrás de una estrella y se abren bajo el nombre
+      for (const sg of [-1, 1]) {
+        const stem = bez([sg * 1.5, -34.5], [sg * 9, -33.5], [sg * 17, -29], [sg * 24.5, -21], 30);
+        put(inside, bough(stem, { needle: 6.2, w: 1.25, gap: 3.3, ang: 38, stem: 1.8, lvl: 'mid', tip: true }));
+      }
+      put(outside, star5(0, -ctx.R + 0.4, 9.0, 90, 1.0));
+      put(inside, star5(-7.5, -26.2, 2.9, 96));
+      put(inside, star5(7.5, -26.2, 2.9, 84));
+      put(inside, sparkle(-15.5, -20, 2.4, 90));
+      put(inside, sparkle(15.5, -19.5, 2.0, 90));
+      put(inside, sparkle(-27, -11.5, 1.9, 90));
+      return finish(turn(inside, ctx.rotDeg), turn(outside, ctx.rotDeg));
     },
   },
   {
     id: 'bosque',
-    nombre: 'Cabaña en el bosque',
+    nombre: 'Santa sobre el bosque',
     corto: 'Bosque',
-    text: { 0: { y: 8, h: 22 }, 25: { y: 9, h: 20 } },
+    text: { 0: { y: 0, hmax: 44 }, 25: { y: 0, hmax: 44 } },
     decor(ctx) {
       const inside = L(), outside = L();
-      const t = ctx.rotDeg;
-      const back = (x) => -16 + 2.4 * Math.sin(x * 0.075 + 2.1) + (t ? x * 0.1 - 1 : 0);
-      const front = (x) => -24 + 2.0 * Math.sin(x * 0.09 + 0.6) - 0.6 * Math.cos(x * 0.23) + (t ? x * 0.05 : 0);
+      const a = ctx.rotDeg;
+      const R = spin(a);
+      // cielo: luna llena con cráteres y Santa cruzándola con sus renos
+      const [mx, my] = R(13.5, 23.5);
+      const moonD = dot(mx, my, 12.2);
+      const [gx0, gy0] = R(-12.5, 18.5);
+      const santa = xform(santaGroup(), { x: gx0, y: gy0, rot: (12 + a) * D, s: 1.02 });
+      outside.base.push(diff(dot(mx, my, 13.8), moonD));
+      outside.mid.push(moonD);
+      outside.high.push(santa);
+      const craters = [[-5, 4.5, 2.0], [4.5, 6.5, 1.4], [6.5, -1.5, 2.3], [-2, -6.5, 1.5], [-7.5, -3, 1.1]]
+        .map(([dx, dy, r]) => diff(dot(mx + dx, my + dy, r), dot(mx + dx, my + dy, r - 0.72)));
+      outside.groove.push(diff(union(craters), offset(santa, 0.8)));
+      for (const [x, y, r] of [[-28.5, 19.5, 3.4], [-19.5, 30.5, 2.6], [-4, 33.8, 2.4], [-31.5, 27.5, 1.8], [33.4, 11.5, 1.9]]) {
+        const [px, py] = R(x, y);
+        put(inside, sparkle(px, py, r + 0.8, 90));
+      }
+      // bosque: dos colinas, pinos en dos filas y la cabaña
+      const back = (x) => -20 + 2.0 * Math.sin(x * 0.075 + 2.1);
+      const front = (x) => -27 + 1.8 * Math.sin(x * 0.09 + 0.6) - 0.5 * Math.cos(x * 0.23);
       const band = (f, below) => {
         const top = [];
-        for (let x = -44; x <= 44; x += 2) top.push([x, f(x)]);
-        return P([...top, [44, below], [-44, below]]);
+        for (let x = -48; x <= 48; x += 2) top.push(R(x, f(x)));
+        return S([...top, R(48, below), R(-48, below)]);
       };
-      // colina de atrás (baja) y colina de adelante (con nieve más alta)
-      inside.base.push(band(back, -50));
-      inside.mid.push(band(front, -50));
+      inside.base.push(band(back, -70));
+      inside.mid.push(band(front, -70));
       const drift = [];
-      for (let x = -44; x <= 44; x += 2) drift.push([x, front(x)]);
-      for (let x = 44; x >= -44; x -= 2) drift.push([x, front(x) - 1.6]);
-      inside.high.push(P(drift));
-      // bosque en dos filas: atrás en bajo relieve, adelante con nieve
-      const rowBack = t ? [[-22, 7, 6], [-12, 9, 7], [4, 10, 7.5], [14, 12, 8]] : [[-24, 9, 7], [-14, 11, 8], [12, 10.5, 7.5], [22, 9, 7]];
-      for (const [x, h, w] of rowBack) inside.base.push(pine(x, back(x) - 1.0, h, w).tree);
-      const rowFront = t ? [[-6, 12.5, 10], [17, 15, 11.5]] : [[-27, 12.5, 10], [-17.5, 15, 11.5], [21, 13.5, 10.5]];
-      for (const [x, h, w] of rowFront) {
-        const p = pine(x, front(x) - 0.8, h, w, true);
+      for (let x = -48; x <= 48; x += 2) drift.push(R(x, front(x)));
+      for (let x = 48; x >= -48; x -= 2) drift.push(R(x, front(x) - 1.6));
+      inside.high.push(S(drift));
+      for (const [x, h, w] of [[-25, 8, 6.5], [-15.5, 9.5, 7.5], [12.5, 9, 7], [23, 8, 6.5]]) {
+        const [px, py] = R(x, back(x) - 1.0);
+        inside.base.push(pine(px, py, h, w).tree);
+      }
+      for (const [x, h, w] of [[-27.5, 11, 9], [-18.5, 12.5, 10.5], [19.5, 11.5, 9.5]]) {
+        const [px, py] = R(x, front(x) - 0.8);
+        const p = pine(px, py, h, w, true);
         inside.mid.push(p.tree);
         inside.high.push(p.snow);
       }
-      // cabaña con ventana calada y humo
-      const cb = cabin(t ? -21 : 2, front(t ? -21 : 2) - 0.8, t ? 0.95 : 1.05);
-      put(inside, cb.layers);
+      const [cx, cy] = R(1, front(1) - 0.8);
+      put(inside, cabin(cx, cy, 0.95));
       // pino gigante que rompe el marco por la derecha
-      const gx = t ? 33.5 : 35;
-      const g = pine(gx, front(gx) - 1.0, t ? 21 : 25, t ? 15 : 17, true);
+      const [px, py] = R(33.5, front(33.5) - 1.5);
+      const g = pine(px, py, 16, 12.5, true);
       outside.mid.push(g.tree);
       outside.high.push(g.snow);
-      // luna sobre el borde y estrellas
-      const ma = t ? 150 : 140;
-      put(outside, moon(...onRim(ctx, ma, -1.2), 7.6, ma));
-      const sp = t ? [[-14, 30, 3.4], [-4, 33.5, 2.4]] : [[16, 31, 3.6], [26, 24.5, 2.6], [-17, 33, 2.4]];
-      for (const [x, y, r] of sp) put(inside, sparkle(x, y, r + 0.8, 90));
-      return { inside, outside, holes: cb.holes, grooves: [cb.groove] };
+      return finish(inside, outside);
     },
   },
   {
     id: 'muneco',
     nombre: 'Muñeco de nieve',
     corto: 'Muñeco',
-    text: { 0: { y: 8, h: 23 }, 25: { y: 7, h: 21 } },
+    text: { 0: { y: 0.5, hmax: 44 }, 25: { y: 0.5, hmax: 44 } },
     decor(ctx) {
       const inside = L(), outside = L();
-      const t = ctx.rotDeg;
-      const ground = (x) => -27 + 1.6 * Math.sin(x * 0.11 + 1.2);
-      const top = [];
-      for (let x = -44; x <= 44; x += 2) top.push([x, ground(x)]);
-      inside.base.push(P([...top, [44, -50], [-44, -50]]));
-      const drift = [];
-      for (let x = -44; x <= 44; x += 2) drift.push([x, ground(x)]);
-      for (let x = 44; x >= -44; x -= 2) drift.push([x, ground(x) - 2.2]);
-      inside.mid.push(P(drift));
-      // el muñeco se sale del aro por abajo
-      const sx = t ? 15 : 12;
-      const sm = snowman(sx, -ctx.R - 1.4, 1.12);
-      put(outside, sm);
-      // regalos apilados
-      const gx = t ? -1 : -6.5;
-      put(inside, gift(gx, ground(gx) - 0.6, 8.6, 6.8));
-      put(inside, gift(gx - 8.4, ground(gx - 8.4) - 0.6, 6.2, 5.0));
-      // copo grande sobre el borde, arriba a la izquierda
-      const fa = t ? 146 : 136;
-      put(outside, flake(...onRim(ctx, fa, -1.6), 10.5, fa + 30, 'royal'));
-      // destellos y copos pequeños
-      const sp = t ? [[18, 30, 3.6], [-30, -8, 2.6]] : [[22, 28, 3.6], [-28, -12, 2.8]];
-      for (const [x, y, r] of sp) put(inside, sparkle(x, y, r + 0.8, 90));
-      const fl = t ? [[29, 18, 5.0]] : [[30, 16, 4.8], [-31, 0, 3.6]];
-      for (const [x, y, r] of fl) put(inside, flake(x, y, r, 20, 'mini'));
-      return { inside, outside, holes: sm.holes, grooves: [sm.groove] };
+      const a = ctx.rotDeg;
+      const R = spin(a);
+      // remolinos a cada lado del muñeco, sobre una loma de nieve
+      const g = L();
+      const ground = [];
+      for (let x = -48; x <= 48; x += 2) ground.push([x, -33.5 + 1.2 * Math.sin(x * 0.2 + 0.8)]);
+      g.base.push(S([...ground, [48, -70], [-48, -70]]));
+      for (const sg of [-1, 1]) {
+        const main = curl(bez([sg * 8, -34.5], [sg * 16, -35.5], [sg * 26, -31], [sg * 28.5, -21.5], 26), 3.4, 1.15, sg < 0 ? -1 : 1);
+        g.mid.push(swirl(main, 2.4));
+        const small = curl(bez([sg * 16, -33.6], [sg * 17.5, -28.5], [sg * 15, -24.5], [sg * 11.5, -24.2], 16), 2.2, 1.0, sg < 0 ? 1 : -1);
+        g.mid.push(swirl(small, 1.8));
+        put(g, flake(sg * 21.8, -24.2, 3.1, 0, 'mini'));
+      }
+      put(inside, turn(g, a));
+      // el muñeco, siempre de pie, saliéndose por abajo
+      const [sx, sy] = R(0, -ctx.R - 5.2);
+      put(outside, xg(snowman(), { x: sx, y: sy, s: 1.0 }));
+      // arriba: guirnalda de copos colgando del aro
+      const p0 = pol(133 + a, ctx.Ri + 0.4), p1 = pol(47 + a, ctx.Ri + 0.4);
+      const cord = [];
+      for (let i = 0; i <= 40; i++) {
+        const t = i / 40;
+        cord.push([lerp(p0[0], p1[0], t), lerp(p0[1], p1[1], t) - 4.2 * 4 * t * (1 - t)]);
+      }
+      inside.base.push(stroke([cord], 1.2));
+      [[0.15, 3.3, 'mini'], [0.32, 4.2, 'crystal'], [0.5, 4.9, 'royal'], [0.68, 4.2, 'crystal'], [0.85, 3.3, 'mini']].forEach(([t, r, kind], i) => {
+        const [x, y] = cord[Math.round(t * 40)];
+        put(inside, flake(x, y - 0.4, r, i * 13 + 90, kind));
+      });
+      put(outside, flake(...onRim(ctx, 152 + a, -1.2), 8.2, 15, 'royal'));
+      put(outside, flake(...onRim(ctx, 28 + a, -1.2), 7.4, 40, 'plume'));
+      return finish(inside, outside);
     },
   },
   {
@@ -482,24 +588,29 @@ export const THEMES = [
     nombre: 'Moño y guirnalda',
     corto: 'Moño',
     hanger: 'bow',
-    text: { 0: { y: 3, h: 25 }, 25: { y: 2, h: 23 } },
+    text: { 0: { y: 0, hmax: 44 }, 25: { y: 0, hmax: 44 } },
     decor(ctx) {
       const inside = L(), outside = L();
-      const b = bow(ctx);
-      put(outside, b.layers);
-      // acebo sobre el aro: hojas con la vena tallada y racimos de bayas en lo más alto
+      put(outside, bow(ctx));
+      // cortinas que nacen del moño y se recogen en el aro con una roseta
+      const knot = (s) => [s * 3.2, ctx.R - 2.6];
+      const ends = ctx.rotDeg ? { '-1': [168, 12.5, 4.2], 1: [64, 5.5, 2.4] } : { '-1': [146, 10, 3.6], 1: [34, 10, 3.6] };
+      for (const s of [-1, 1]) {
+        const [ang, sag, top] = ends[s];
+        const e = pol(ang, ctx.Ri + 0.6);
+        put(outside, swag(knot(s), e, top, sag + top, 2));
+        put(outside, rosette(e[0] - s * 0.8, e[1] - 0.6, 3.0, ctx.rotDeg && s > 0 ? 5 : 7.5));
+      }
+      // acebo sobre el aro: hojas con la vena tallada y racimos de bayas
       const wr = L();
-      const veins = [];
       const Rg = ctx.R - 1.6;
-      const arc = (a0, a1, r, n) => Array.from({ length: n + 1 }, (_, i) => pol(lerp(a0, a1, i / n), r));
-      const clusters = [[228, 0.8, 48], [270, 1.1, 58], [312, 0.8, 48]];
-      for (const [a, k, spread] of clusters) {
+      for (const [a, k, spread] of [[232, 0.8, 48], [270, 1.1, 58], [308, 0.8, 48]]) {
         const c = pol(a, Rg);
-        for (const [da, len, wid] of [[spread, 15.5, 7.6], [-spread, 15.5, 7.6]]) {
-          const h = holly(c[0], c[1], len * k, wid * k, a + da);
+        for (const da of [spread, -spread]) {
+          const h = holly(c[0], c[1], 15.5 * k, 7.6 * k, a + da);
           wr.base.push(h.base);
           wr.mid.push(h.base);
-          veins.push(h.vein);
+          wr.groove.push(h.vein);
         }
         const rad = [Math.cos(a * D), Math.sin(a * D)], tan = [-rad[1], rad[0]];
         for (const [u, v, r] of [[1.4, 0, 2.5], [-0.9, -2.2, 2.2], [-0.9, 2.2, 2.2]]) {
@@ -507,25 +618,11 @@ export const THEMES = [
         }
       }
       put(outside, turn(wr, ctx.rotDeg));
-      const grooves = turn({ base: veins }, ctx.rotDeg).base;
-      // guirnalda de luces colgando dentro del aro
+      // luces colgando dentro del aro
       put(inside, ctx.rotDeg
-        ? lights(pol(232, ctx.Ri + 0.6), pol(350, ctx.Ri + 0.6), 7.5, 6)
-        : lights(pol(200, ctx.Ri + 0.6), pol(340, ctx.Ri + 0.6), 10.5, 7));
-      // adornos colgando del aro (siempre en vertical)
-      const hang = ctx.rotDeg ? [[-13, 22.5, 'heart', 3.6], [-23.5, 18.5, 'star', 3.6], [7, 27.5, 'ball', 2.8]] : [[-13, 22.5, 'heart', 3.6], [13, 22.5, 'star', 4.0], [-23.5, 16.5, 'ball', 2.8], [23.5, 16.5, 'ball', 2.8]];
-      for (const [x, y, kind, s] of hang) {
-        const top = Math.sqrt(ctx.Ri ** 2 - x * x) + 0.8;
-        inside.base.push(stroke([[[x, top], [x, y + s * 0.6]]], 1.0));
-        if (kind === 'heart') put(inside, heart(x, y, s));
-        else if (kind === 'star') put(inside, stepStar(x, y - 0.4, s, 90, 0.5));
-        else {
-          inside.mid.push(dot(x, y - 0.6, s));
-          inside.high.push(P(rect(x - 1.0, y + s * 0.55 - 0.6, x + 1.0, y + s + 0.2)));
-          inside.high.push(diff(dot(x, y - 0.6, s * 0.62), dot(x, y - 0.6, s * 0.3)));
-        }
-      }
-      return { inside, outside, holes: b.holes, grooves };
+        ? lights(pol(236, ctx.Ri + 0.6), pol(352, ctx.Ri + 0.6), 7.5, 6)
+        : lights(pol(212, ctx.Ri + 0.6), pol(328, ctx.Ri + 0.6), 8.5, 6));
+      return finish(inside, outside);
     },
   },
 ];

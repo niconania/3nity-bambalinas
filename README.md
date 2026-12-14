@@ -13,19 +13,23 @@ publicar gratis en GitHub Pages igual que el proyecto de encargos.
 ## Cómo es cada bambalina
 
 - Aro de **80 mm** con colgante; algunos adornos se salen del aro a propósito
-  (el copo gigante, la estrella, el pino, el muñeco, el acebo…).
+  (los copos grandes, las estrellas, la luna, el pino, el muñeco, el moño…).
 - **Relieve por alturas**, de abajo hacia arriba:
 
   | Altura | Qué hay |
   |---|---|
-  | 2.2 mm | base: estelas, líneas de constelación, colinas del fondo, cable de luces |
-  | 3.0 mm | aro, colgante y adornos principales |
-  | 3.8 mm | detalles en relieve: centros de los copos, nieve en los pinos, sombrero, bayas… |
-  | 5.2 mm | **el nombre**, siempre lo más alto |
+  | 2.0 mm | base: colinas del fondo, agujas de pino, cable de luces, halo de la luna |
+  | 3.0 mm | aro, colgante, remolinos, cortinas, luna y adornos de apoyo |
+  | 4.2 mm | protagonistas: copos, estrellas, Santa y sus renos, muñeco, moño, rosetas |
+  | 5.4 mm | **el nombre**, siempre lo más alto |
 
+  Los protagonistas llevan detalles tallados hasta la base (centro de los copos,
+  contorno de las estrellas, cráteres de la luna, pliegues de las cortinas…).
+- **El nombre va de un borde interno del aro al otro**: se escala solo según lo
+  largo que sea (un nombre corto sale más grande) y muerde el aro 1.4 mm por cada
+  lado, así queda sostenido por los dos extremos, sin palitos.
 - Siempre sale **en una sola pieza**: los puntos de la i y la j, las tildes y la
-  virgulilla de la ñ se unen solos con puentes; si el nombre no llega al aro, se
-  une con un trazo caligráfico. Los nombres largos cruzan el aro y asoman por fuera.
+  virgulilla de la ñ se unen solos con puentes.
 - Nombre **recto (0°) o inclinado (25°)**.
 - **Un color**, o **nombre resaltado** en otro color.
 
@@ -33,11 +37,11 @@ publicar gratis en GitHub Pages igual que el proyecto de encargos.
 
 | Fondo | Qué tiene |
 |---|---|
-| Ventisca de copos | copo gigante que se sale del aro, copo lateral, ráfagas de viento con rizo y copos pequeños |
-| Constelación y cometa | estrella en tres alturas fuera del aro, constelación unida por líneas, planeta con anillo y cometa |
-| Cabaña en el bosque | colinas nevadas, cabaña con ventana calada y humo, pino gigante fuera del aro, luna |
-| Muñeco de nieve | muñeco que se sale del aro por abajo, regalos, copo grande en el borde |
-| Moño y guirnalda | moño en lugar del colgante, adornos colgando, guirnalda de luces y acebo sobre el aro |
+| Ventisca de copos | dos copos grandes arriba que se salen del aro, ráfagas de viento con rizo, copos en el borde |
+| Estrella de Navidad | estrella grande fuera del aro con remolinos y estrellas, ramas de pino y estrella abajo |
+| Santa sobre el bosque | luna llena con cráteres, Santa en su trineo con dos renos, bosque nevado con cabaña |
+| Muñeco de nieve | muñeco con sombrero y bufanda que se sale del aro, remolinos, guirnalda de copos arriba |
+| Moño y guirnalda | moño en lugar del colgante, cortinas con pliegues y rosetas, acebo y luces abajo |
 
 ---
 
@@ -119,7 +123,7 @@ Se imprimen **acostadas, con el nombre hacia arriba** y sin soportes.
    `nombre`.
 
 Sin AMS: carga los dos archivos igual (pasos 1 y 2) y, en vez de asignar
-filamentos, agrega un **cambio de filamento en la capa de 3.8 mm**: de ahí para
+filamentos, agrega un **cambio de filamento en la capa de 4.2 mm**: de ahí para
 arriba solo hay nombre.
 
 Ajustes sugeridos: capa de 0.2 mm, 3 perímetros, relleno 25 a 30 %.
