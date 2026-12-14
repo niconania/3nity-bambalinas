@@ -9,6 +9,53 @@ import * as THREE from 'three';
 import { buildOrnament } from './ornament.js';
 import { pieces, flatPieces, diff, inter, offset, miter, area, SCALE } from './poly.js';
 
+// La triangulación descarta los vértices que caen justo en la recta de un borde
+// (por ejemplo, dos huecos alineados) y deja una "T": un triángulo usa el borde
+// largo mientras la pared usa los dos tramos cortos. Eso deja bordes sueltos en
+// el STL. Aquí se parte ese triángulo en el vértice que quedó afuera.
+function sinT(faces, P, sizes) {
+  const key = (a, b) => (a < b ? a + ',' + b : b + ',' + a);
+  const ringEdge = new Set();
+  let o = 0;
+  for (const n of sizes) {
+    for (let i = 0; i < n; i++) ringEdge.add(key(o + i, o + ((i + 1) % n)));
+    o += n;
+  }
+  for (let guard = 0; guard < 100; guard++) {
+    const use = new Map();
+    for (const f of faces) for (let k = 0; k < 3; k++) {
+      const e = key(f[k], f[(k + 1) % 3]);
+      use.set(e, (use.get(e) || 0) + 1);
+    }
+    // vértices de bordes del contorno que ningún triángulo usa
+    const loose = new Set();
+    for (const e of ringEdge) if (!use.has(e)) for (const v of e.split(',')) loose.add(+v);
+    if (!loose.size) break;
+    let fixed = false;
+    for (let j = 0; j < faces.length && !fixed; j++) {
+      const f = faces[j];
+      for (let k = 0; k < 3 && !fixed; k++) {
+        const u = f[k], v = f[(k + 1) % 3], x = f[(k + 2) % 3];
+        const e = key(u, v);
+        if (use.get(e) !== 1 || ringEdge.has(e)) continue;
+        const dx = P[v].x - P[u].x, dy = P[v].y - P[u].y, L2 = dx * dx + dy * dy;
+        if (!L2) continue;
+        for (const w of loose) {
+          if (w === u || w === v) continue;
+          const wx = P[w].x - P[u].x, wy = P[w].y - P[u].y;
+          const t = (wx * dx + wy * dy) / L2;
+          if (t <= 0 || t >= 1 || Math.abs(wx * dy - wy * dx) / Math.sqrt(L2) > 0.008) continue;
+          faces.splice(j, 1, [u, w, x], [w, v, x]);
+          fixed = true;
+          break;
+        }
+      }
+    }
+    if (!fixed) break;
+  }
+  return faces;
+}
+
 // levels: [{ paths, z0, z1 }], cada nivel contenido en el anterior.
 // Devuelve un Float32Array de triángulos (x,y,z × 3 por triángulo).
 function terrace(levels) {
@@ -51,7 +98,8 @@ function terrace(levels) {
       const outer = e.outer.map((p) => new THREE.Vector2(...mm(p)));
       const holes = e.holes.map((h) => h.map((p) => new THREE.Vector2(...mm(p))));
       const all = [outer, ...holes].flat();
-      const faces = THREE.ShapeUtils.triangulateShape(outer, holes);
+      const sizes = [outer.length, ...holes.map((h) => h.length)];
+      const faces = sinT(THREE.ShapeUtils.triangulateShape(outer, holes), all, sizes);
       for (const [a, b, c] of faces) {
         const A = all[a], B = all[b], Cc = all[c];
         const ccw = (B.x - A.x) * (Cc.y - A.y) - (B.y - A.y) * (Cc.x - A.x) > 0;
@@ -65,7 +113,7 @@ function terrace(levels) {
     const next = lv[i + 1];
     cap(next ? solid(diff(l.flat, next.flat)) : l.ex, l.z1, true);
   });
-  return weld(tris);
+  return cerrarT(weld(tris));
 }
 
 // Suelda vértices que quedaron a menos de 8 micras (redondeos de Clipper) y quita
@@ -104,6 +152,58 @@ function weld(tris, tol = 0.008) {
     out.push(a[0], a[1], za, b[0], b[1], zb, c[0], c[1], zc);
   }
   return new Float32Array(out);
+}
+
+// Último repaso de la malla ya soldada: si queda un borde suelto con un vértice
+// sobre él (una "T" entre una tapa y una pared), parte ese triángulo en el vértice.
+function cerrarT(m) {
+  const id = new Map(), V = [], T = [];
+  for (let i = 0; i < m.length; i += 3) {
+    const k = m[i] + ',' + m[i + 1] + ',' + m[i + 2];
+    if (!id.has(k)) { id.set(k, V.length); V.push([m[i], m[i + 1], m[i + 2]]); }
+    if (i % 9 === 0) T.push([]);
+    T[T.length - 1].push(id.get(k));
+  }
+  const key = (a, b) => (a < b ? a + ',' + b : b + ',' + a);
+  let changed = false;
+  for (let guard = 0; guard < 100; guard++) {
+    const use = new Map();
+    for (const t of T) for (let k = 0; k < 3; k++) {
+      const e = key(t[k], t[(k + 1) % 3]);
+      use.set(e, (use.get(e) || 0) + 1);
+    }
+    const loose = new Set();
+    for (const [e, c] of use) if (c === 1) for (const v of e.split(',')) loose.add(+v);
+    if (!loose.size) break;
+    let fixed = false;
+    for (let j = 0; j < T.length && !fixed; j++) {
+      const t = T[j];
+      for (let k = 0; k < 3 && !fixed; k++) {
+        const u = t[k], v = t[(k + 1) % 3], x = t[(k + 2) % 3];
+        if (use.get(key(u, v)) !== 1) continue;
+        const A = V[u], B = V[v];
+        const d = [B[0] - A[0], B[1] - A[1], B[2] - A[2]];
+        const L2 = d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
+        if (!L2) continue;
+        for (const w of loose) {
+          if (w === u || w === v) continue;
+          const W = V[w], q = [W[0] - A[0], W[1] - A[1], W[2] - A[2]];
+          const s = (q[0] * d[0] + q[1] * d[1] + q[2] * d[2]) / L2;
+          if (s <= 0 || s >= 1) continue;
+          const h = Math.hypot(q[0] - s * d[0], q[1] - s * d[1], q[2] - s * d[2]);
+          if (h > 0.008) continue;
+          T.splice(j, 1, [u, w, x], [w, v, x]);
+          fixed = changed = true;
+          break;
+        }
+      }
+    }
+    if (!fixed) break;
+  }
+  if (!changed) return m;
+  const out = new Float32Array(T.length * 9);
+  T.forEach((t, i) => t.forEach((v, k) => out.set(V[v], i * 9 + k * 3)));
+  return out;
 }
 
 function writeSTL(parts, label) {

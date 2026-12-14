@@ -19,7 +19,7 @@ import { sendOrder, downloadFiles } from './send.js';
 
   // ---------- estado ----------
   const freshDraft = (keep = {}) => ({
-    name: '', theme: keep.theme || 'copos', rot: keep.rot || 0,
+    name: '', theme: keep.theme || 'copos', rot: keep.rot || 0, font: keep.font || CONFIG.letras[0].id,
     color: keep.color || CONFIG.colores[0].id, highlight: keep.highlight || false,
     hiColor: keep.hiColor || (CONFIG.colores[2] || CONFIG.colores[1]).id,
   });
@@ -37,7 +37,10 @@ import { sendOrder, downloadFiles } from './send.js';
   let tasa = null;
   let demoTimer = null;
   const d = () => state.draft;
-  const previewCfg = (src = d()) => ({ name: src.name.trim() || CONFIG.nombreEjemplo, theme: src.theme, rot: src.rot });
+  const previewCfg = (src = d()) => ({ name: src.name.trim() || CONFIG.nombreEjemplo, theme: src.theme, rot: src.rot, font: src.font });
+  const letra = (id) => CONFIG.letras.find((l) => l.id === id) || CONFIG.letras[0];
+  const family = (id) => `'Letra ${letra(id).id}', cursive`; // comillas simples: va dentro de style="…"
+  document.head.insertAdjacentHTML('beforeend', `<style>${CONFIG.letras.map((l) => `@font-face{font-family:"Letra ${l.id}";src:url("${l.url}");font-display:swap;size-adjust:${Math.round((l.tamano || 1) * 100)}%}`).join('')}</style>`);
   const look = (src = d()) => ({ body: color(src.color), top: src.highlight ? color(src.hiColor) : color(src.color) });
   const count = () => state.cart.reduce((s, i) => s + i.qty, 0);
 
@@ -131,7 +134,7 @@ import { sendOrder, downloadFiles } from './send.js';
     const chars = [...src];
     let out = '', shown = '';
     chars.forEach((ch, i) => {
-      if (/[\p{L}' -]/u.test(ch) && canWrite(ch)) { out += ch; shown += ch; }
+      if (/[\p{L}' -]/u.test(ch) && canWrite(ch, d().font)) { out += ch; shown += ch; }
       else if (ACENTO.test(ch) && i === chars.length - 1) shown += ch; // espera la vocal
       else removed.add(ch);
     });
@@ -146,6 +149,7 @@ import { sendOrder, downloadFiles } from './send.js';
     } else w.classList.add('hidden');
     if (d().name === out) return;
     d().name = out;
+    $$('#fonts .fs').forEach((el) => { el.textContent = out.trim() || 'Nombre'; });
     $('#count').textContent = `${out.length}/${CONFIG.maxNombre}`;
     save();
     schedule(260);
@@ -171,6 +175,27 @@ import { sendOrder, downloadFiles } from './send.js';
   }));
   function renderRot() {
     $$('[data-rot]').forEach((b) => b.setAttribute('aria-checked', String(+b.dataset.rot === d().rot)));
+  }
+
+  // ---------- letra ----------
+  const fontsOk = new Set();
+  function renderFonts() {
+    const list = CONFIG.letras.filter((l) => fontsOk.has(l.id));
+    $('#fontBlock').classList.toggle('hidden', list.length < 2);
+    if (!fontsOk.has(d().font) && list.length) d().font = list[0].id;
+    $('#fonts').innerHTML = list.map((l) => `
+      <button type="button" class="opt font" role="radio" data-font="${l.id}" aria-checked="${l.id === d().font}">
+        <span class="fs" style="font-family:${family(l.id)}" aria-hidden="true">${esc(d().name.trim() || 'Nombre')}</span>
+        <small>${esc(l.nombre)}</small>
+      </button>`).join('');
+    nameIn.style.fontFamily = family(d().font);
+    $$('[data-font]').forEach((b) => b.addEventListener('click', () => {
+      if (d().font === b.dataset.font) return;
+      d().font = b.dataset.font;
+      renderFonts();
+      save();
+      schedule();
+    }));
   }
 
   // ---------- fondos ----------
@@ -265,7 +290,7 @@ import { sendOrder, downloadFiles } from './send.js';
   }
   function describe(cfg) {
     const t = themeById(cfg.theme);
-    const parts = [t.corto, cfg.rot ? 'Inclinado 25°' : 'Recto'];
+    const parts = [t.corto, `Letra ${letra(cfg.font).nombre.toLowerCase()}`, cfg.rot ? 'Inclinado 25°' : 'Recto'];
     parts.push(cfg.highlight ? `${color(cfg.color).nombre} + nombre ${color(cfg.hiColor).nombre.toLowerCase()}` : color(cfg.color).nombre);
     return parts.join(' · ');
   }
@@ -294,7 +319,7 @@ import { sendOrder, downloadFiles } from './send.js';
           <h2 id="savedT" style="margin-top:8px">Lista para tu pedido</h2>
           <div class="saved">
             <img src="${item.thumb}" alt="">
-            <div><div class="n">${esc(item.cfg.name)}</div><div class="meta" style="margin-top:6px">${esc(describe(item.cfg))}</div>
+            <div><div class="n" style="font-family:${family(item.cfg.font)}">${esc(item.cfg.name)}</div><div class="meta" style="margin-top:6px">${esc(describe(item.cfg))}</div>
             <div class="meta" style="margin-top:10px;color:var(--fg-2)">Llevas ${count()} · ${money(count() * CONFIG.precio)}</div></div>
           </div>
           <div class="stack">
@@ -391,7 +416,7 @@ import { sendOrder, downloadFiles } from './send.js';
         <div class="item">
           <img src="${it.thumb}" alt="">
           <div>
-            <div class="n">${esc(it.cfg.name)}</div>
+            <div class="n" style="font-family:${family(it.cfg.font)}">${esc(it.cfg.name)}</div>
             <div class="meta">${String(i + 1).padStart(2, '0')} · ${esc(describe(it.cfg))}</div>
             <div class="ctl">
               <div class="qty"><button type="button" data-q="-1" data-i="${i}" aria-label="Quitar una">-</button><output>${it.qty}</output><button type="button" data-q="1" data-i="${i}" aria-label="Agregar una">+</button></div>
@@ -524,7 +549,7 @@ import { sendOrder, downloadFiles } from './send.js';
       <h2 id="doneT" style="margin:8px 0 0;font:700 32px/1 var(--font-display);text-transform:uppercase">Tu bambalina va a la impresora.</h2>
       <div class="code"><span class="meta">Tu código</span><b>${esc(code)}</b></div>
       <p class="help" style="color:var(--fg-2)">Muestra este código en el stand de 3NITY. Total: <b style="color:var(--fg)">${money(total)}${esc(bsLine)}</b> por ${esc(pago.nombre.toLowerCase())}.</p>
-      <ul class="done-list">${items.map((it) => `<li><span>${esc(it.cfg.name)}</span><span class="meta">x${it.qty} · ${esc(themeById(it.cfg.theme).corto)}</span></li>`).join('')}</ul>
+      <ul class="done-list">${items.map((it) => `<li><span style="font-family:${family(it.cfg.font)}">${esc(it.cfg.name)}</span><span class="meta">x${it.qty} · ${esc(themeById(it.cfg.theme).corto)}</span></li>`).join('')}</ul>
       <button type="button" class="btn primary wide" data-act="new">Diseñar otra bambalina</button>
     </div>`;
     $('[data-act=new]', layer).addEventListener('click', () => {
@@ -541,9 +566,12 @@ import { sendOrder, downloadFiles } from './send.js';
   // ---------- intro con demo ----------
   const DEMOS = [
     { name: 'Sofía', theme: 'copos', rot: 0, color: 'dorado', highlight: false },
+    { name: 'Jessica', theme: 'mono', rot: 0, color: 'rojo', highlight: false, font: 'caligrafica' },
     { name: 'Mateo', theme: 'estrellas', rot: 1, color: 'plateado', highlight: true, hiColor: 'rojo' },
-    { name: 'Begoña', theme: 'mono', rot: 0, color: 'rojo', highlight: false },
-    { name: 'Iñaki', theme: 'muneco', rot: 1, color: 'verde', highlight: true, hiColor: 'dorado' },
+    { name: 'Jennifer', theme: 'muneco', rot: 1, color: 'verde', highlight: true, hiColor: 'dorado' },
+    { name: 'Tony', theme: 'bosque', rot: 1, color: 'plateado', highlight: false, font: 'caligrafica' },
+    { name: 'Gabriela', theme: 'mono', rot: 1, color: 'plateado', highlight: true, hiColor: 'rojo', font: 'caligrafica' },
+    { name: 'Samuel', theme: 'estrellas', rot: 0, color: 'verde', highlight: true, hiColor: 'dorado' },
     { name: 'Valentina', theme: 'bosque', rot: 0, color: 'dorado', highlight: true, hiColor: 'verde' },
   ].map((x) => ({ ...freshDraft(), ...x, hiColor: x.hiColor || 'rojo' }))
     .filter((x) => CONFIG.colores.some((c) => c.id === x.color) && CONFIG.colores.some((c) => c.id === x.hiColor));
@@ -574,13 +602,18 @@ import { sendOrder, downloadFiles } from './send.js';
     renderCart();
     go(0);
     if (state.cart.length) $('#start').innerHTML = `Seguir diseñando ${arrow()}`;
-    try {
-      const buf = await (await fetch(CONFIG.fuenteNombre)).arrayBuffer();
-      setFont(opentype.parse(buf));
-    } catch (e) {
+    const loaded = await Promise.all(CONFIG.letras.map(async (l) => {
+      try {
+        const buf = await (await fetch(l.url)).arrayBuffer();
+        return [l, opentype.parse(buf)];
+      } catch { return null; }
+    }));
+    for (const x of loaded) if (x) { setFont(x[1], x[0].id, x[0].peso || 0, x[0].espacio ?? -0.015); fontsOk.add(x[0].id); }
+    if (!fontsOk.size) {
       $('#hint').textContent = 'No se pudo cargar la letra. Revisa tu conexión.';
       return;
     }
+    renderFonts();
     viewer = new Viewer($('#gl'), CONFIG.colores);
     demo();
     demoTimer = setInterval(demo, 3600);

@@ -435,7 +435,7 @@ export const THEMES = [
     id: 'copos',
     nombre: 'Ventisca de copos',
     corto: 'Copos',
-    text: { 0: { y: 0, hmax: 44 }, 25: { y: 0, hmax: 44 } },
+    text: { 0: { y: 0, hmax: 52 }, 25: { y: 0, hmax: 52 } },
     decor(ctx) {
       const inside = L(), outside = L();
       // dos copos grandes arriba, montados sobre el aro y saliéndose del marco
@@ -457,7 +457,7 @@ export const THEMES = [
     id: 'estrellas',
     nombre: 'Estrella de Navidad',
     corto: 'Estrellas',
-    text: { 0: { y: 0, hmax: 44 }, 25: { y: 0, hmax: 44 } },
+    text: { 0: { y: 0, hmax: 52 }, 25: { y: 0, hmax: 52 } },
     decor(ctx) {
       const inside = L(), outside = L();
       // estrella grande saliéndose por arriba a la izquierda
@@ -487,7 +487,7 @@ export const THEMES = [
     id: 'bosque',
     nombre: 'Santa sobre el bosque',
     corto: 'Bosque',
-    text: { 0: { y: 0, hmax: 44 }, 25: { y: 0, hmax: 44 } },
+    text: { 0: { y: 0, hmax: 52 }, 25: { y: 0, hmax: 52 } },
     decor(ctx) {
       const inside = L(), outside = L();
       const a = ctx.rotDeg;
@@ -545,7 +545,7 @@ export const THEMES = [
     id: 'muneco',
     nombre: 'Muñeco de nieve',
     corto: 'Muñeco',
-    text: { 0: { y: 0.5, hmax: 44 }, 25: { y: 0.5, hmax: 44 } },
+    text: { 0: { y: 0.5, hmax: 52 }, 25: { y: 0.5, hmax: 52 } },
     decor(ctx) {
       const inside = L(), outside = L();
       const a = ctx.rotDeg;
@@ -588,7 +588,7 @@ export const THEMES = [
     nombre: 'Moño y guirnalda',
     corto: 'Moño',
     hanger: 'bow',
-    text: { 0: { y: 0, hmax: 44 }, 25: { y: 0, hmax: 44 } },
+    text: { 0: { y: 0, hmax: 52 }, 25: { y: 0, hmax: 52 } },
     decor(ctx) {
       const inside = L(), outside = L();
       put(outside, bow(ctx));

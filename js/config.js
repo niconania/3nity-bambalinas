@@ -18,8 +18,16 @@ export const CONFIG = {
   maxNombre: 14,
   nombreEjemplo: 'Tu nombre',
 
-  // Tipografía script del nombre (archivo .woff, .ttf u .otf).
-  fuenteNombre: 'https://cdn.jsdelivr.net/npm/@fontsource/pacifico@5.1.0/files/pacifico-latin-400-normal.woff',
+  // Tipografías script para el nombre (archivo .woff, .ttf u .otf). La primera es la
+  // de por defecto. "peso": mm que se engrosa cada trazo para que los finos se
+  // puedan imprimir (0 = tal cual). "espacio": separación extra entre letras, en em
+  // (si falta, -0.015: un poco más juntas para que la letra corrida se toque).
+  // "tamano": solo para mostrarla en pantalla (muestras, carrito), si la letra se ve
+  // chica al lado de las otras. No cambia la bambalina.
+  letras: [
+    { id: 'redonda', nombre: 'Redonda', url: 'https://cdn.jsdelivr.net/npm/@fontsource/pacifico@5.1.0/files/pacifico-latin-400-normal.woff', peso: 0 },
+    { id: 'caligrafica', nombre: 'Caligráfica', url: 'fonts/risthi.otf', peso: 0.25, espacio: 0, tamano: 1.45 },
+  ],
 
   // Colores de filamento disponibles (cámbialos según el inventario).
   // metal/rugosidad solo afectan la vista previa 3D.

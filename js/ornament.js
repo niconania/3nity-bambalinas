@@ -23,12 +23,17 @@ export const DIM = {
 DIM.Ri = DIM.R - DIM.band;
 const D = Math.PI / 180;
 
-let font = null;
-export function setFont(f) {
-  font = f;
+// Tipografías del nombre: id → { f (opentype), peso (mm extra por lado para
+// engrosar trazos finos) }. La primera registrada es la de por defecto.
+const fonts = new Map();
+let defFont = null;
+export function setFont(f, id = 'default', peso = 0, track = -0.015) {
+  fonts.set(id, { f, peso, track });
+  if (!defFont) defFont = id;
   cache.clear();
 }
-export const canWrite = (ch) => !!font && (ch === ' ' || font.charToGlyph(ch).index > 0);
+const fontOf = (id) => fonts.get(id) || fonts.get(defFont);
+export const canWrite = (ch, id) => { const F = fontOf(id); return !!F && (ch === ' ' || F.f.charToGlyph(ch).index > 0); };
 
 // ---------- texto ----------
 function flatten(cmds) {
@@ -68,13 +73,94 @@ function flatten(cmds) {
   return polys;
 }
 
+// Ligaduras (liga) y alternativas contextuales (calt): muchas letras script cambian
+// de forma según la vecina ("ss", "ll" o "tt" en un solo trazo, final de palabra
+// con rabito). opentype.js no las aplica al dibujar, así que se leen de la tabla
+// GSUB, en el orden de la tabla, como lo hace el navegador en la vista previa.
+function covIndex(cov, gid) {
+  if (!cov) return -1;
+  if (cov.format === 1) return cov.glyphs.indexOf(gid);
+  for (const r of cov.ranges || []) if (gid >= r.start && gid <= r.end) return r.index + gid - r.start;
+  return -1;
+}
+function singleSub(lookup, gid) {
+  for (const st of lookup.subtables) {
+    const k = covIndex(st.coverage, gid);
+    if (k < 0) continue;
+    return st.substFormat === 1 ? (gid + st.deltaGlyphId) & 0xffff : st.substitute[k];
+  }
+  return gid;
+}
+function chain(g, lk, ids) {
+  for (let i = 0; i < ids.length; i++) {
+    for (const st of lk.subtables) {
+      if (st.substFormat !== 3) continue;
+      const inp = st.inputCoverage, back = st.backtrackCoverage, ahead = st.lookaheadCoverage;
+      if (i - back.length < 0 || i + inp.length + ahead.length > ids.length) continue;
+      if (!inp.every((c, k) => covIndex(c, ids[i + k]) >= 0)) continue;
+      if (!back.every((c, k) => covIndex(c, ids[i - 1 - k]) >= 0)) continue;
+      if (!ahead.every((c, k) => covIndex(c, ids[i + inp.length + k]) >= 0)) continue;
+      for (const r of st.lookupRecords || []) {
+        const sub = g.lookups[r.lookupListIndex];
+        if (sub && sub.lookupType === 1) ids[i + r.sequenceIndex] = singleSub(sub, ids[i + r.sequenceIndex]);
+      }
+      break;
+    }
+  }
+  return ids;
+}
+function ligate(lk, ids) {
+  const out = [];
+  for (let i = 0; i < ids.length; ) {
+    let done = false;
+    for (const st of lk.subtables) {
+      const k = covIndex(st.coverage, ids[i]);
+      if (k < 0 || !st.ligatureSets) continue;
+      for (const lig of st.ligatureSets[k] || []) {
+        const comp = lig.components;
+        if (comp.every((c, j) => ids[i + 1 + j] === c)) {
+          out.push(lig.ligGlyph);
+          i += 1 + comp.length;
+          done = true;
+          break;
+        }
+      }
+      if (done) break;
+    }
+    if (!done) out.push(ids[i++]);
+  }
+  return out;
+}
+function shape(font, ids) {
+  const g = font.tables.gsub;
+  if (!g || !g.features) return ids;
+  const list = new Set();
+  for (const fe of g.features) if (fe.tag === 'calt' || fe.tag === 'liga') fe.feature.lookupListIndexes.forEach((i) => list.add(i));
+  for (const li of [...list].sort((a, b) => a - b)) {
+    const lk = g.lookups[li];
+    if (!lk) continue;
+    if (lk.lookupType === 6) ids = chain(g, lk, ids);
+    else if (lk.lookupType === 4) ids = ligate(lk, ids);
+  }
+  return ids;
+}
+
 const cache = new Map();
 // Contorno unido del nombre, en "unidades de diseño" (1 em = 100).
-function outline(name) {
-  if (cache.has(name)) return cache.get(name);
+function outline(name, fid) {
+  const ck = (fonts.has(fid) ? fid : defFont) + '|' + name;
+  if (cache.has(ck)) return cache.get(ck);
+  const { f: font, track } = fontOf(fid);
   const polys = [];
-  font.forEachGlyph(name, 0, 0, 100, { kerning: true, letterSpacing: -0.015 }, (g, x, y, fs) => {
-    polys.push(...flatten(g.getPath(x, y, fs).commands));
+  const ids = shape(font, font.stringToGlyphs(name).map((g) => g.index));
+  const k = 100 / font.unitsPerEm;
+  let x = 0;
+  ids.forEach((id, i) => {
+    const g = font.glyphs.get(id);
+    polys.push(...flatten(g.getPath(x, 0, 100).commands));
+    let adv = g.advanceWidth || 0;
+    if (i < ids.length - 1) adv += font.getKerningValue(g, font.glyphs.get(ids[i + 1])) || 0;
+    x += adv * k + track * 100;
   });
   const paths = union(polys.map((p) => p.map(([x, y]) => ({ X: Math.round(x * SCALE), Y: Math.round(y * SCALE) }))));
   let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
@@ -86,7 +172,7 @@ function outline(name) {
   const xh = ((os2.sxHeight || font.unitsPerEm * 0.5) / font.unitsPerEm) * 100;
   const res = { paths, box: { minX: minX / SCALE, maxX: maxX / SCALE, minY: minY / SCALE, maxY: maxY / SCALE }, xh };
   if (cache.size > 60) cache.delete(cache.keys().next().value);
-  cache.set(name, res);
+  cache.set(ck, res);
   return res;
 }
 
@@ -118,8 +204,8 @@ function crossings(paths, y) {
 // El nombre se escala para ir de un borde interno del aro al otro: se busca el
 // mayor tamaño que cabe en el círculo (con el mordisco "bite" dentro del aro) y
 // se desliza a lo largo de su renglón hasta que toca los dos lados.
-function placeName(name, theme, rotDeg) {
-  const T = outline(name);
+function placeName(name, theme, rotDeg, fid) {
+  const T = outline(name, fid);
   const spec = theme.text[rotDeg] || theme.text[0];
   const th = rotDeg * D;
   const u = [Math.cos(th), Math.sin(th)], n = [-Math.sin(th), Math.cos(th)];
@@ -294,7 +380,10 @@ function depinch(paths, below, pass = 0) {
     } else for (const [x, y] of pts) dots.push(P(circle(x, y, 0.12, 12)));
   }
   let out = paths;
-  if (fill.length || dots.length) out = inter(union(out, fill, dots), below);
+  if (fill.length || dots.length) {
+    out = union(out, fill, dots);
+    if (below) out = inter(out, below);
+  }
   if (cuts.length) out = despike(diff(out, cuts));
   return pass < 2 ? depinch(out, below, pass + 1) : out;
 }
@@ -303,7 +392,7 @@ function depinch(paths, below, pass = 0) {
 const LEVELS = ['base', 'mid', 'high'];
 const cleanLevel = (paths, minArea) => flatPieces(pieces(opening(paths, 0.36)).filter((ex) => pieceArea(ex) > minArea));
 
-export function buildOrnament({ name, theme: themeId, rot = 0 }) {
+export function buildOrnament({ name, theme: themeId, rot = 0, font: fid }) {
   const t0 = performance.now();
   const theme = themeById(themeId);
   const { R, Ri } = DIM;
@@ -312,12 +401,13 @@ export function buildOrnament({ name, theme: themeId, rot = 0 }) {
 
   const ring = diff(disk(R), disk(Ri));
   const ringMid = diff(disk(R), disk(Ri + 1.1));
-  const text = name ? placeName(name, theme, rotDeg) : { world: [], bars: [], scale: 0, height: 0 };
-  const nameBody = offset(text.world, 0.12);
+  const peso = fonts.size ? fontOf(fid).peso : 0;
+  const text = name ? placeName(name, theme, rotDeg, fid) : { world: [], bars: [], scale: 0, height: 0 };
+  const nameBody = offset(text.world, 0.12 + peso);
 
   // adornos por nivel: los de adentro se recortan al aro, los de afuera rompen el borde
   const deco = theme.decor({ R, Ri, rotDeg });
-  const keep = text.world.length ? offset(union(text.world, text.bars), DIM.gap) : [];
+  const keep = text.world.length ? offset(union(text.world, text.bars), DIM.gap + peso) : [];
   const lv = {};
   for (const k of LEVELS) {
     const ins = deco.inside && deco.inside[k] && deco.inside[k].length ? inter(union(deco.inside[k]), disk(Ri + 1.6)) : [];
@@ -359,7 +449,7 @@ export function buildOrnament({ name, theme: themeId, rot = 0 }) {
     body = union(flatPieces(comps), stroke(segs, DIM.bridge));
     comps = pieces(body).filter((ex) => pieceArea(ex) > 0.6);
   }
-  const F = clean(flatPieces(comps));
+  const F = depinch(clean(flatPieces(comps)), null);
   const grooves = deco.grooves && deco.grooves.length ? diff(union(deco.grooves), keep) : [];
   const M = depinch(clean(diff(inter(union(ringMid, hangerOuter, nameBody, text.bars, links.paths, cleanLevel(lv.mid, 1.2)), F), grooves)), F);
   const H = depinch(clean(diff(inter(union(nameBody, cleanLevel(lv.high, 0.8)), M), grooves)), M);

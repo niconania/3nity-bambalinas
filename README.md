@@ -79,7 +79,9 @@ Todo lo que depende del negocio está en ese archivo:
   (calcula bolívares a tasa BCV) o `USDT`. Zelle y Binance son de ejemplo:
   cámbialos o bórralos.
 - **`notaPago`**: el texto bajo el total.
-- **`fuenteNombre`**: la tipografía script del nombre (por ahora Pacifico).
+- **`letras`**: las tipografías script que el cliente puede elegir (hoy *Redonda* = Pacifico y
+  *Caligráfica* = Risthi, en `fonts/`). `peso` engrosa cada trazo en mm para que los
+  trazos finos se puedan imprimir; `espacio` ajusta la separación entre letras.
 - **`maxNombre`**: cuántas letras admite el nombre.
 
 ---
