@@ -1,4 +1,4 @@
-# Envío de pedidos con Google Apps Script (opcional)
+# Envío de pedidos con Google Apps Script
 
 Con este script los pedidos salen desde la propia cuenta de Gmail de 3NITY, sin
 intermediarios. Gmail admite 25 MB por correo; el portal manda como máximo unos

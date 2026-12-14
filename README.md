@@ -152,5 +152,5 @@ js/export.js        genera los STL (malla cerrada, sin errores)
 js/send.js          envío por FormSubmit o Apps Script
 js/poly.js          operaciones con polígonos (Clipper)
 fonts/, brand/      tipografías y logo de 3NITY
-apps-script/        receptor opcional en Google Apps Script
+apps-script/        receptor de pedidos en Google Apps Script
 ```
