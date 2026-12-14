@@ -17,6 +17,7 @@ export const DIM = {
   name: 5.4, // el nombre: lo más alto de la pieza
   gap: 1.2, // aire entre el nombre y los adornos
   bridge: 1.35, // ancho de los puentes de unión
+  link: 1.0, // ancho de los conectores finos de tildes y puntos
   bite: 1.4, // cuánto entra el nombre en el aro por cada lado
 };
 DIM.Ri = DIM.R - DIM.band;
@@ -160,8 +161,7 @@ function placeName(name, theme, rotDeg) {
   // coordenadas locales (mm, sin rotar) y mundo
   const local = local0.map((p) => p.map(([x, y]) => [x * s, y * s]));
   const toWorld = ([x, y]) => [anchor[0] + u[0] * x + n[0] * y, anchor[1] + u[1] * x + n[1] * y];
-  const joined = joinMarks(local.map((p) => P(p.map(toWorld))), u, T.xh * s);
-  const world = joined.world;
+  const world = local.map((p) => P(p.map(toWorld)));
 
   // ¿cada extremo ya muerde el aro?
   const touches = { '-1': false, 1: false };
@@ -203,43 +203,47 @@ function placeName(name, theme, rotDeg) {
     const pts = bez(S, [S[0] + dx * 0.5, S[1]], [E[0] - dx * 0.45, E[1]], E, 32).map(toWorld);
     bars.push(...ribbon(pts, (t) => Math.max(1.35, bw * (1.1 - 0.32 * Math.sin(Math.PI * t)))));
   }
-  return { world, bars, marcas: joined.n, scale: s, height: h * s, width: w * s, conectores: bars.length ? (touches[-1] ? 0 : 1) + (touches[1] ? 0 : 1) : 0 };
+  return { world, bars, xh: T.xh * s, scale: s, height: h * s, width: w * s, conectores: bars.length ? (touches[-1] ? 0 : 1) + (touches[1] ? 0 : 1) : 0 };
 }
 
-// Tildes, puntos de la i/j y la virgulilla de la ñ: se unen a su letra con
-// conectores gruesos que suben hasta la altura del nombre (no puentes de base).
-// La virgulilla (o cualquier marca ancha) lleva dos, uno en cada extremo.
-function joinMarks(world, u, xh) {
-  const parts = pieces(world);
-  if (parts.length < 2) return { world, n: 0 };
+// Tildes y la virgulilla de la ñ: cada marca suelta se sostiene con dos
+// conectores finos, uno desde cada extremo de la marca, hasta lo que tenga
+// más cerca: otra letra, un adorno o el borde interno del aro. Los conectores
+// llegan a la altura del aro (3 mm), así la marca sigue viéndose "flotando".
+// El punto de la i/j lleva uno solo: con dos pegados dejaría de verse como punto.
+function linkMarks(nameBody, xh, others) {
+  const parts = pieces(nameBody);
+  if (parts.length < 2) return { paths: [], n: 0 };
   const big = Math.max(...parts.map(pieceArea));
   const isMark = (ex) => { const a = pieceArea(ex); return a < big * 0.2 && a < 0.45 * xh * xh; };
   const marks = parts.filter(isMark);
-  const letters = flatPieces(parts.filter((ex) => !isMark(ex)));
-  if (!marks.length || !letters.length) return { world, n: 0 };
-  const w = Math.max(1.5, Math.min(1.9, xh * 0.15));
+  if (!marks.length) return { paths: [], n: 0 };
+  const targets = [...flatPieces(parts.filter((ex) => !isMark(ex))), ...others];
   const segs = [];
   for (const m of marks) {
-    const along = m.outer.map((p) => (p.X * u[0] + p.Y * u[1]) / SCALE);
-    const lo = Math.min(...along), hi = Math.max(...along), span = hi - lo;
-    const ends = span > 2.6 * w ? [[lo, lo + span * 0.28], [hi - span * 0.28, hi]] : [[lo, hi]];
-    for (const [a, b] of ends) {
-      const sub = m.outer.filter((_, i) => along[i] >= a && along[i] <= b);
+    const pts = m.outer.map((p) => [p.X / SCALE, p.Y / SCALE]);
+    const cx = pts.reduce((t, p) => t + p[0], 0) / pts.length, cy = pts.reduce((t, p) => t + p[1], 0) / pts.length;
+    let sxx = 0, syy = 0, sxy = 0;
+    for (const [x, y] of pts) { sxx += (x - cx) ** 2; syy += (y - cy) ** 2; sxy += (x - cx) * (y - cy); }
+    const ang = 0.5 * Math.atan2(2 * sxy, sxx - syy), e = [Math.cos(ang), Math.sin(ang)];
+    const pr = pts.map(([x, y]) => (x - cx) * e[0] + (y - cy) * e[1]);
+    const lo = Math.min(...pr), hi = Math.max(...pr), span = hi - lo;
+    // el punto de la i/j (casi redondo) lleva uno solo, para que se lea como punto
+    const major = (sxx + syy) / 2 + Math.hypot((sxx - syy) / 2, sxy), minor = (sxx + syy) / 2 - Math.hypot((sxx - syy) / 2, sxy);
+    const round = Math.sqrt(major / Math.max(minor, 1e-9)) < 1.7;
+    for (const [a, b] of round ? [[lo, hi]] : [[lo, lo + span * 0.3], [hi - span * 0.3, hi]]) {
+      const sub = m.outer.filter((_, i) => pr[i] >= a && pr[i] <= b);
       if (!sub.length) continue;
-      const nr = nearest([sub], letters);
-      if (!nr.a || nr.d > 8) continue;
+      const nr = nearest([sub], targets);
+      if (!nr.a || nr.d > 10) continue;
       const dx = nr.b[0] - nr.a[0], dy = nr.b[1] - nr.a[1];
-      const L = Math.hypot(dx, dy) || 1, ext = Math.min(0.9, w * 0.45);
+      const L = Math.hypot(dx, dy) || 1, ext = 0.45;
       segs.push([[nr.a[0] - (dx / L) * ext, nr.a[1] - (dy / L) * ext], [nr.b[0] + (dx / L) * ext, nr.b[1] + (dy / L) * ext]]);
     }
   }
-  return segs.length ? { world: union(world, stroke(segs, w)), n: segs.length } : { world, n: 0 };
+  return { paths: segs.length ? stroke(segs, DIM.link) : [], n: segs.length };
 }
 
-// Si dos contornos de un nivel se tocan en un vértice, la malla del STL queda
-// "no múltiple". Dos huecos que se tocan: se rellena el más chico (si es mínimo)
-// o se corta la pared de grosor cero que los separa. Dos piezas que se tocan: se
-// funden con un punto de 0.12 mm. Luego se recorta otra vez al nivel de abajo.
 // Quita "agujas": un vértice que sale y vuelve casi por el mismo camino
 // (sus dos vecinos quedan a menos de 15 micras).
 function despike(paths) {
@@ -333,7 +337,8 @@ export function buildOrnament({ name, theme: themeId, rot = 0 }) {
     holes = [...holes, P(circle(0, cy, 2.3, 40))];
   }
 
-  let body = diff(union(ring, hangerOuter, nameBody, text.bars, decoAll), holes);
+  const links = text.world.length ? linkMarks(nameBody, text.xh, [...decoAll, ...ring, ...hangerOuter]) : { paths: [], n: 0 };
+  let body = diff(union(ring, hangerOuter, nameBody, text.bars, decoAll, links.paths), holes);
 
   // Una sola pieza: puentes para todo lo que quede suelto.
   let comps = pieces(body).filter((ex) => pieceArea(ex) > 0.6);
@@ -356,7 +361,7 @@ export function buildOrnament({ name, theme: themeId, rot = 0 }) {
   }
   const F = clean(flatPieces(comps));
   const grooves = deco.grooves && deco.grooves.length ? diff(union(deco.grooves), keep) : [];
-  const M = depinch(clean(diff(inter(union(ringMid, hangerOuter, nameBody, text.bars, cleanLevel(lv.mid, 1.2)), F), grooves)), F);
+  const M = depinch(clean(diff(inter(union(ringMid, hangerOuter, nameBody, text.bars, links.paths, cleanLevel(lv.mid, 1.2)), F), grooves)), F);
   const H = depinch(clean(diff(inter(union(nameBody, cleanLevel(lv.high, 0.8)), M), grooves)), M);
   const N = clean(inter(nameBody, H));
 
@@ -378,7 +383,7 @@ export function buildOrnament({ name, theme: themeId, rot = 0 }) {
     top: slabs[3].pieces,
     stats: {
       pieces: footprint.length,
-      bridges: bridges + (text.marcas || 0),
+      bridges: bridges + links.n,
       ms: Math.round(performance.now() - t0),
       letra: text.height ? +text.height.toFixed(1) : 0,
       conectores: text.conectores || 0,

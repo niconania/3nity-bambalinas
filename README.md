@@ -28,9 +28,10 @@ publicar gratis en GitHub Pages igual que el proyecto de encargos.
 - **El nombre va de un borde interno del aro al otro**: se escala solo según lo
   largo que sea (un nombre corto sale más grande) y muerde el aro 1.4 mm por cada
   lado, así queda sostenido por los dos extremos, sin palitos.
-- Siempre sale **en una sola pieza**: los puntos de la i y la j y las tildes se
-  unen a su letra con un conector grueso a la altura del nombre; la virgulilla de
-  la ñ lleva dos, uno en cada extremo.
+- Siempre sale **en una sola pieza**: las tildes y la virgulilla de la ñ se
+  sostienen con dos conectores finos (1 mm, a la altura del aro), uno desde cada
+  extremo, hasta lo más cercano: otra letra, un adorno o el borde interno del aro.
+  El punto de la i y la j lleva uno solo, para que se siga leyendo como punto.
 - El campo del nombre acepta acentos desde cualquier teclado (tecla muerta ´ + vocal,
   pulsación larga en el teléfono o letras ya acentuadas).
 - Nombre **recto (0°) o inclinado (25°)**.
@@ -70,7 +71,7 @@ vez de mandarse por correo.
 Todo lo que depende del negocio está en ese archivo:
 
 - **`correo`**: a dónde llegan los pedidos.
-- **`precio`**: USD por bambalina (hoy 4.50).
+- **`precio`**: USD por bambalina (hoy 4.00).
 - **`colores`**: los filamentos del inventario. Para agregar uno, copia una línea y
   cambia `id`, `nombre` y `hex` (el color de la vista 3D). `metal` (0 a 1) da
   brillo metálico en la vista previa; `muestra` es el degradado del botón.
