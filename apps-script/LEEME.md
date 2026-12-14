@@ -1,9 +1,8 @@
 # Envío de pedidos con Google Apps Script (opcional)
 
-Por defecto el portal manda los pedidos con **FormSubmit**, que admite hasta
-10 MB por correo (el portal reparte los archivos en varios correos si hace falta).
-Si prefieres que los pedidos salgan desde la propia cuenta de Gmail de 3NITY,
-sin intermediarios y con hasta 25 MB por correo, usa este script.
+Con este script los pedidos salen desde la propia cuenta de Gmail de 3NITY, sin
+intermediarios. Gmail admite 25 MB por correo; el portal manda como máximo unos
+18 MB por correo y, si el pedido pesa más, lo reparte en varios ("parte 1 de 2"…).
 
 ## Instalación (5 minutos, una sola vez)
 
@@ -17,7 +16,8 @@ sin intermediarios y con hasta 25 MB por correo, usa este script.
 5. Pulsa **Implementar** y acepta los permisos (Google avisará que la app no está
    verificada: es tu propio script; entra en *Configuración avanzada → Ir a…*).
 6. Copia la **URL de la aplicación web** (termina en `/exec`).
-7. En el portal, abre `js/config.js` y deja así el bloque `envio`:
+7. En el portal, abre `js/config.js` (en GitHub: el archivo → lápiz ✎ para editar →
+   *Commit changes*) y deja así el bloque `envio`:
 
    ```js
    envio: {

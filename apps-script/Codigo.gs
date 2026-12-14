@@ -40,7 +40,7 @@ function doPost(e) {
 
     MailApp.sendEmail({
       to: PARA,
-      subject: 'Pedido ' + d.codigo + ' · ' + d.cantidad + ' bambalina(s) · ' + d.totalTexto,
+      subject: 'Pedido ' + d.codigo + ' · ' + d.cantidad + ' bambalina(s) · ' + d.totalTexto + (d.parte ? ' (' + d.parte + ')' : ''),
       htmlBody: html,
       attachments: adjuntos,
       name: '3NITY Bambalinas',
@@ -48,7 +48,7 @@ function doPost(e) {
 
     if (GUARDAR_EN_DRIVE) {
       const raiz = carpeta_(DriveApp.getRootFolder(), 'Bambalinas 3NITY');
-      const sub = raiz.createFolder(d.codigo + ' · ' + d.cliente);
+      const sub = carpeta_(raiz, d.codigo + ' · ' + d.cliente);
       adjuntos.forEach((b) => sub.createFile(b));
     }
     return json_({ ok: true });

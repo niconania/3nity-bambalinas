@@ -90,22 +90,18 @@ BMB-1214-7QK_02_Begona_x1_base-rojo.stl      ← nombre resaltado: base…
 BMB-1214-7QK_02_Begona_x1_nombre-dorado.stl  ← …y nombre
 ```
 
-### FormSubmit (lo que viene configurado)
+### Google Apps Script (recomendado)
 
-Usa el mismo servicio que ya activaste para los encargos. Límite: 10 MB por correo;
-si el pedido pesa más (cada STL pesa 1 a 2.5 MB), llega en varias partes, marcadas
-"parte 1 de 2", etc.
+Los pedidos salen desde la propia cuenta de Gmail de 3NITY, hasta unos 18 MB por
+correo (si un pedido pesa más, llega en varios correos marcados "parte 1 de 2",
+etc.). Se instala una sola vez siguiendo `apps-script/LEEME.md` y luego se pega la
+URL `/exec` en `js/config.js`.
 
-- La primera vez que se envíe desde la dirección nueva del portal, FormSubmit
-  podría pedir confirmar otra vez el correo: **haz una compra de prueba antes del
-  bazar** y, si llega un correo de activación a 3nityccs@gmail.com, confírmalo.
-- Si el envío rápido falla, el portal reintenta solo por el formulario clásico de
-  FormSubmit.
+### FormSubmit (respaldo)
 
-### Google Apps Script (alternativa)
-
-Si prefieres que salgan desde la propia cuenta de Gmail (hasta 25 MB por correo),
-sigue `apps-script/LEEME.md`.
+Es lo que usa el portal mientras `js/config.js` no tenga la URL de Apps Script.
+Límite: 10 MB por correo. En la prueba del 14 de diciembre de 2026 FormSubmit no
+respondió a tiempo, así que no conviene depender de él en el bazar.
 
 ---
 

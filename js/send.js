@@ -1,14 +1,16 @@
 // Envío del pedido al correo de 3NITY con los STL adjuntos.
 import { CONFIG } from './config.js';
 
-const LIMITE = 9 * 1024 * 1024; // FormSubmit admite 10 MB por envío: dejamos margen
+// Límites por correo, con margen: FormSubmit admite 10 MB; Gmail (Apps Script), 25 MB.
+const LIMITE_FORMSUBMIT = 9 * 1024 * 1024;
+const LIMITE_GMAIL = 18 * 1024 * 1024;
 
-// Reparte los archivos en tandas que quepan en un envío.
-function tandas(files) {
+// Reparte los archivos en tandas que quepan en un correo.
+function tandas(files, limite) {
   const out = [[]];
   let size = 0;
   for (const f of files) {
-    if (size + f.bytes.byteLength > LIMITE && out[out.length - 1].length) {
+    if (size + f.bytes.byteLength > limite && out[out.length - 1].length) {
       out.push([]);
       size = 0;
     }
@@ -45,6 +47,7 @@ async function ajax(fields, grupo) {
     method: 'POST',
     headers: { Accept: 'application/json' },
     body: fd,
+    signal: AbortSignal.timeout(40000),
   });
   let data = {};
   try { data = await res.json(); } catch { /* respuesta vacía */ }
@@ -95,7 +98,7 @@ function formulario(fields, grupo) {
 }
 
 async function porFormSubmit(order, files, onStep) {
-  const grupos = tandas(files);
+  const grupos = tandas(files, LIMITE_FORMSUBMIT);
   for (let i = 0; i < grupos.length; i++) {
     const parte = grupos.length > 1 ? ` (parte ${i + 1} de ${grupos.length})` : '';
     onStep?.(`ENVIANDO A 3NITY${parte.toUpperCase()}`);
@@ -118,16 +121,30 @@ const b64 = (buf) => {
 };
 
 async function porAppsScript(order, files, onStep) {
-  onStep?.('ENVIANDO A 3NITY');
-  const body = JSON.stringify({
-    ...order,
-    para: CONFIG.correo,
-    archivos: files.map((f) => ({ nombre: f.nombre, base64: b64(f.bytes) })),
-  });
-  // text/plain evita la verificación previa de CORS de Google
-  const res = await fetch(CONFIG.envio.appsScriptUrl, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body });
-  const data = await res.json().catch(() => ({}));
-  if (!data.ok) throw new Error(data.error || 'No se pudo enviar el correo');
+  const grupos = tandas(files, LIMITE_GMAIL);
+  for (let i = 0; i < grupos.length; i++) {
+    const parte = grupos.length > 1 ? `parte ${i + 1} de ${grupos.length}` : '';
+    onStep?.(`ENVIANDO A 3NITY${parte ? ` (${parte.toUpperCase()})` : ''}`);
+    const body = JSON.stringify({
+      ...order,
+      parte,
+      archivos: grupos[i].map((f) => ({ nombre: f.nombre, base64: b64(f.bytes) })),
+    });
+    // text/plain evita la verificación previa de CORS de Google
+    let res;
+    try {
+      res = await fetch(CONFIG.envio.appsScriptUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body,
+        signal: AbortSignal.timeout(120000),
+      });
+    } catch (e) {
+      throw new Error(e.name === 'TimeoutError' ? 'el correo tardó demasiado en responder' : 'no hay conexión con el servidor de correo');
+    }
+    const data = await res.json().catch(() => ({}));
+    if (!data.ok) throw new Error(data.error || 'no se pudo enviar el correo');
+  }
 }
 
 export async function sendOrder(order, files, onStep) {
