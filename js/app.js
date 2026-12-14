@@ -114,24 +114,47 @@ import { sendOrder, downloadFiles } from './send.js';
 
   // ---------- nombre ----------
   const nameIn = $('#name');
-  nameIn.addEventListener('input', () => {
+  // Acentos: en teclados con tecla muerta (´ y luego la vocal) el navegador primero
+  // escribe un "´" provisional. No se filtra mientras se compone; un acento suelto
+  // al final espera la vocal, y si el teclado los manda por separado ("´e") se
+  // juntan en "é".
+  const MARCA = { '´': '\u0301', '`': '\u0300', '¨': '\u0308', '~': '\u0303', '^': '\u0302', '\u02DC': '\u0303' };
+  const ACENTO = /[´`¨~^\u02DC]/;
+  const juntar = (v) => v.normalize('NFC')
+    .replace(/([´`¨~^\u02DC])(\p{L})/gu, (m, a, l) => (l + MARCA[a]).normalize('NFC'))
+    .replace(/(\p{L})([´`¨~^\u02DC])(?!$)/gu, (m, l, a) => { const c = (l + MARCA[a]).normalize('NFC'); return c.length === 1 ? c : l; })
+    .replace(/\p{M}/gu, '');
+  let componiendo = false;
+  function leerNombre() {
     const removed = new Set();
-    let out = '';
-    for (const ch of nameIn.value.normalize('NFC')) {
-      if (/[\p{L}' -]/u.test(ch) && canWrite(ch)) out += ch;
+    const src = juntar(nameIn.value);
+    const chars = [...src];
+    let out = '', shown = '';
+    chars.forEach((ch, i) => {
+      if (/[\p{L}' -]/u.test(ch) && canWrite(ch)) { out += ch; shown += ch; }
+      else if (ACENTO.test(ch) && i === chars.length - 1) shown += ch; // espera la vocal
       else removed.add(ch);
-    }
-    out = out.replace(/\s{2,}/g, ' ').replace(/^\s+/, '').slice(0, CONFIG.maxNombre);
-    if (out !== nameIn.value) nameIn.value = out;
+    });
+    const tidy = (v) => v.replace(/\s{2,}/g, ' ').replace(/^\s+/, '');
+    out = tidy(out).slice(0, CONFIG.maxNombre);
+    shown = tidy(shown).slice(0, CONFIG.maxNombre + (shown.length > out.length ? 1 : 0));
+    if (shown !== nameIn.value) nameIn.value = shown;
     const w = $('#warn');
     if (removed.size) {
       w.textContent = `Solo letras: quitamos ${[...removed].map((c) => (c === ' ' ? 'espacio' : c)).join(' ')}`;
       w.classList.remove('hidden');
     } else w.classList.add('hidden');
+    if (d().name === out) return;
     d().name = out;
     $('#count').textContent = `${out.length}/${CONFIG.maxNombre}`;
     save();
     schedule(260);
+  }
+  nameIn.addEventListener('compositionstart', () => { componiendo = true; });
+  nameIn.addEventListener('compositionend', () => { componiendo = false; leerNombre(); });
+  nameIn.addEventListener('input', (e) => {
+    if (e.isComposing || componiendo) return;
+    leerNombre();
   });
   nameIn.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') {
