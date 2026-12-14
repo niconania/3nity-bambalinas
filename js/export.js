@@ -237,6 +237,17 @@ function writeSTL(parts, label) {
 
 const plain = (s) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'bambalina';
 
+// Mallas de una bambalina para el proyecto de Bambu Studio: una sola parte si es de
+// un color; dos (base y nombre) si el nombre va resaltado.
+export function meshesFor(cfg) {
+  const r = buildOrnament(cfg);
+  const lv = r.slabs.map((sl) => ({ paths: flatPieces(sl.pieces), z0: sl.z0, z1: sl.z1 }));
+  const parts = cfg.highlight
+    ? [{ rol: 'base', color: cfg.color, tris: terrace(lv.slice(0, 3)) }, { rol: 'nombre', color: cfg.hiColor, tris: terrace(lv.slice(3)) }]
+    : [{ rol: 'bambalina', color: cfg.color, tris: terrace(lv) }];
+  return { parts, stats: r.stats };
+}
+
 // Devuelve [{ nombre, bytes(ArrayBuffer) }] para un ítem del pedido.
 export function filesFor(item, index, code, colorName) {
   const cfg = item.cfg;

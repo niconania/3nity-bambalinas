@@ -1,4 +1,4 @@
-// Envío del pedido al correo de 3NITY con los STL adjuntos.
+// Envío del pedido al correo de 3NITY con el proyecto de Bambu Studio adjunto.
 import { CONFIG } from './config.js';
 
 // Límites por correo, con margen: FormSubmit admite 10 MB; Gmail (Apps Script), 25 MB.
@@ -36,7 +36,8 @@ function campos(order, parte) {
   if (order.telefono) c.WhatsApp = order.telefono;
   return c;
 }
-const stl = (f) => new File([f.bytes], f.nombre, { type: 'model/stl' });
+const tipo = (nombre) => (/\.3mf$/i.test(nombre) ? 'model/3mf' : 'model/stl');
+const stl = (f) => new File([f.bytes], f.nombre, { type: tipo(f.nombre) });
 
 // Vía 1: FormSubmit por AJAX (rápido y con respuesta clara).
 async function ajax(fields, grupo) {
@@ -152,12 +153,12 @@ export async function sendOrder(order, files, onStep) {
   return porFormSubmit(order, files, onStep);
 }
 
-// Modo prueba: descarga los STL en este dispositivo en lugar de enviarlos.
+// Modo prueba: descarga los archivos en este dispositivo en lugar de enviarlos.
 export function downloadFiles(files) {
   files.forEach((f, i) => {
     setTimeout(() => {
       const a = document.createElement('a');
-      a.href = URL.createObjectURL(new Blob([f.bytes], { type: 'model/stl' }));
+      a.href = URL.createObjectURL(new Blob([f.bytes], { type: tipo(f.nombre) }));
       a.download = f.nombre;
       document.body.appendChild(a);
       a.click();

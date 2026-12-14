@@ -3,7 +3,7 @@ import { CONFIG } from './config.js';
 import { setFont, canWrite, buildOrnament, toSVGPath, DIM } from './ornament.js';
 import { THEMES, themeById } from './themes.js';
 import { Viewer } from './viewer.js';
-import { filesFor } from './export.js';
+import { proyecto3mf } from './bambu.js';
 import { sendOrder, downloadFiles } from './send.js';
 
 {
@@ -47,7 +47,7 @@ import { sendOrder, downloadFiles } from './send.js';
   $('#unitPrice').textContent = money(CONFIG.precio);
   $('#introPrice').textContent = money(CONFIG.precio);
   $('#name').maxLength = CONFIG.maxNombre;
-  if (TEST) $('.stage').insertAdjacentHTML('beforeend', '<div class="testbar">MODO PRUEBA · LOS STL SE DESCARGAN, NO SE ENVÍAN</div>');
+  if (TEST) $('.stage').insertAdjacentHTML('beforeend', '<div class="testbar">MODO PRUEBA · EL PROYECTO SE DESCARGA, NO SE ENVÍA</div>');
 
   // ---------- vista 3D ----------
   let buildTimer = null;
@@ -492,19 +492,16 @@ import { sendOrder, downloadFiles } from './send.js';
     const progress = (f) => $$('.bar i', layer).forEach((el, k) => el.classList.toggle('on', k < Math.round(f * 20)));
 
     try {
-      const files = [];
-      const lines = [];
-      for (let i = 0; i < state.cart.length; i++) {
-        const it = state.cart[i];
-        log(`Generando modelo ${i + 1}/${state.cart.length} · ${it.cfg.name}`);
-        await tick();
-        const out = filesFor(it, i, code, (id) => color(id).nombre);
-        files.push(...out.files);
-        log(`Verificado: ${out.stats.pieces} pieza · ${out.stats.bridges} uniones · ${out.files.length} STL`);
-        lines.push(`${String(i + 1).padStart(2, '0')}. ${it.cfg.name} — x${it.qty} — ${describe(it.cfg)} — ${out.files.map((f) => f.nombre).join(', ')}`);
-        progress(((i + 1) / state.cart.length) * 0.7);
-        await tick();
-      }
+      const lines = state.cart.map((it, i) => `${String(i + 1).padStart(2, '0')}. ${it.cfg.name} — x${it.qty} — ${describe(it.cfg)}`);
+      log('Armando el proyecto de Bambu Studio');
+      await tick();
+      const proj = await proyecto3mf(state.cart, code, (t) => { log(t); progress(0.6); });
+      const bad = proj.stats.filter((s) => s.pieces !== 1).length;
+      log(`Verificado: ${proj.placas.length} placa(s)${bad ? ` · ${bad} con más de una pieza` : ' · todo en una pieza'}`);
+      progress(0.7);
+      const files = [{ nombre: `${code}_bambalinas.3mf`, bytes: proj.bytes }];
+      const placas = proj.placas.map((p, i) => `Placa ${i + 1}: base ${color(p.color).nombre} · ${p.n} bambalina(s)`).join('\n');
+      const ranuras = CONFIG.colores.map((c, i) => `${i + 1} ${c.nombre}`).join(' · ');
       const order = {
         codigo: code,
         cliente: nm,
@@ -513,11 +510,11 @@ import { sendOrder, downloadFiles } from './send.js';
         cantidad: n,
         total,
         totalTexto: `${money(total)} (${n} × ${money(CONFIG.precio)})` + (pago.moneda === 'VES' && tasa ? ` = ${bs(total * tasa.v)} a tasa BCV ${tasa.v}` : ''),
-        detalle: lines.join('\n'),
-        notaImpresion: `Bambalina de ~80 mm con relieve por niveles: base ${DIM.base} mm, aro y adornos ${DIM.mid}–${DIM.high} mm, nombre ${DIM.name} mm. Las de nombre resaltado traen 2 STL (base + nombre): impórtalos juntos en Bambu Studio y elige "un solo objeto con varias partes", o haz cambio de filamento en la capa de ${DIM.high} mm (de ahí para arriba solo hay nombre).`,
+        detalle: lines.join('\n') + '\n\n' + placas,
+        notaImpresion: `Un solo archivo .3mf para Bambu Studio (H2D, boquilla 0.4, capa 0.20 mm): una placa por color de base y las de nombre resaltado ya traen la base y el nombre con su filamento asignado. Carga la AMS en este orden: ${ranuras}. Relieve: base ${DIM.base} mm, aro y adornos ${DIM.mid}–${DIM.high} mm, nombre ${DIM.name} mm.`,
       };
       if (TEST) {
-        log('Modo prueba: descargando STL en este equipo');
+        log('Modo prueba: descargando el proyecto en este equipo');
         downloadFiles(files);
       } else {
         await sendOrder(order, files, (t) => log(t));

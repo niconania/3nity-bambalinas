@@ -2,8 +2,8 @@
 
 Portal móvil para el bazar: el cliente escribe su nombre, elige fondo, posición y
 color, ve la bambalina en 3D mientras la diseña, arma su pedido (todas las que
-quiera) y lo envía. Los modelos STL llegan al correo **3nityccs@gmail.com** listos
-para Bambu Studio.
+quiera) y lo envía. Al correo **3nityccs@gmail.com** llega un solo proyecto `.3mf`
+de Bambu Studio con todo el pedido ya organizado en placas por color.
 
 Es un sitio estático (HTML, CSS y JavaScript, sin servidor propio): se puede
 publicar gratis en GitHub Pages igual que el proyecto de encargos.
@@ -58,7 +58,7 @@ python3 -m http.server 8791
 ```
 
 Abre <http://localhost:8791>. Agrega **`?prueba`** al final de la dirección
-(`http://localhost:8791/?prueba`) y al enviar el pedido los STL se descargan en
+(`http://localhost:8791/?prueba`) y al enviar el pedido el `.3mf` se descarga en
 vez de mandarse por correo.
 
 > Hace falta internet: la vista 3D, la tipografía del nombre y la tasa BCV se
@@ -90,14 +90,10 @@ Todo lo que depende del negocio está en ese archivo:
 
 Cada pedido trae un código (por ejemplo `BMB-1214-7QK`) que el cliente ve en su
 pantalla final. El correo incluye cliente, WhatsApp, método de pago, total, el
-detalle de cada bambalina y los STL adjuntos.
-
-Nombres de los archivos:
+detalle de cada bambalina, en qué placa va y el proyecto adjunto:
 
 ```
-BMB-1214-7QK_01_Sofia_x2_dorado.stl          ← un color, imprimir 2
-BMB-1214-7QK_02_Begona_x1_base-rojo.stl      ← nombre resaltado: base…
-BMB-1214-7QK_02_Begona_x1_nombre-dorado.stl  ← …y nombre
+BMB-1214-7QK_bambalinas.3mf
 ```
 
 ### Google Apps Script (recomendado)
@@ -117,22 +113,25 @@ respondió a tiempo, así que no conviene depender de él en el bazar.
 
 ## Imprimir en Bambu Studio
 
-Se imprimen **acostadas, con el nombre hacia arriba** y sin soportes.
+El `.3mf` es para la **Bambu Lab H2D (boquilla 0.4, capa 0.20 mm Standard)**.
+Ábrelo con *Archivo → Abrir proyecto*:
 
-**Un color:** abre el `.stl` y listo.
+- **Una placa por color de base** ("Base Dorado", "Base Plateado"…). Si no caben en
+  una (9 por placa, 8 si hay alguna de dos colores), sigue en "Base Dorado 2/2".
+- Cada bambalina es **una sola pieza**. Las de nombre resaltado ya traen la base y
+  el nombre con su filamento asignado: se imprimen de una vez con la AMS, sin pegar.
+- En las placas con dos colores la esquina de arriba a la izquierda queda libre
+  para la torre de purga.
+- Carga la AMS en este orden: **1 Dorado (Silk) · 2 Plateado (Silk) · 3 Rojo (PLA)
+  · 4 Verde (PLA)**. Bambu reparte solo los filamentos entre las dos boquillas.
+- Para usar boquilla 0.8, cámbiala arriba a la izquierda en Bambu Studio antes de
+  laminar.
 
-**Nombre resaltado (2 archivos):**
+Se imprimen acostadas, con el nombre hacia arriba y sin soportes.
 
-1. Arrastra **los dos** STL de esa bambalina juntos a Bambu Studio.
-2. Cuando pregunte si cargarlos como un solo objeto con varias partes, di **Sí**.
-3. En la lista de objetos, asigna un filamento a la parte `base` y otro a la parte
-   `nombre`.
-
-Sin AMS: carga los dos archivos igual (pasos 1 y 2) y, en vez de asignar
-filamentos, agrega un **cambio de filamento en la capa de 4.2 mm**: de ahí para
-arriba solo hay nombre.
-
-Ajustes sugeridos: capa de 0.2 mm, 3 perímetros, relleno 25 a 30 %.
+La plantilla de ajustes está en `bambu/h2d-0.4.json`. Los 4 colores de
+`js/config.js` corresponden a los 4 filamentos de la plantilla, en el mismo orden:
+si se agrega un color, también hay que agregar su filamento ahí.
 
 ---
 
@@ -158,7 +157,9 @@ js/app.js           flujo: pasos, carrito, checkout, envío
 js/themes.js        los 5 fondos (cada adorno y su altura)
 js/ornament.js      motor: nombre + fondo → pieza única por alturas
 js/viewer.js        vista 3D (three.js)
-js/export.js        genera los STL (malla cerrada, sin errores)
+js/export.js        mallas cerradas, sin errores, por color
+js/bambu.js         arma el proyecto .3mf de Bambu Studio (placas por color)
+bambu/h2d-0.4.json  ajustes de la H2D 0.4 y los 4 filamentos
 js/send.js          envío por FormSubmit o Apps Script
 js/poly.js          operaciones con polígonos (Clipper)
 fonts/, brand/      tipografías y logo de 3NITY

@@ -3,7 +3,7 @@
 //  Todo lo que cambia con el inventario o el negocio está aquí.
 // ============================================================
 export const CONFIG = {
-  // Correo que recibe los pedidos con los archivos STL.
+  // Correo que recibe los pedidos con el proyecto .3mf de Bambu Studio.
   correo: '3nityccs@gmail.com',
 
   // Cómo se envían los pedidos:
