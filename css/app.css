@@ -151,7 +151,25 @@ button{cursor:pointer;touch-action:manipulation}
 .intro .foot{margin-top:var(--s-4);display:flex;justify-content:space-between;gap:var(--s-3)}
 .demo-name{position:fixed;top:72px;left:0;right:0;z-index:19;text-align:center;pointer-events:none;transition:opacity var(--dur-slow)}
 .demo-name.out{opacity:0}
-@media (min-width:900px){.intro{align-content:center;background:linear-gradient(90deg,#121312 0,#121312 30%,rgba(18,19,18,.7) 46%,rgba(18,19,18,0) 62%)}.intro .inner{margin:0 0 0 6vw}}
+/* iPad y computadora: la portada va en una franja abajo y el preview queda arriba, sin taparse */
+@media (min-width:700px){
+  body.intro-on #app{bottom:var(--intro-h,320px)}
+  body.intro-on .main{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
+  body.intro-on .panel{display:none}
+  .intro{inset:auto 0 0 0;align-content:start;padding:var(--s-5) 6vw max(var(--s-5),env(safe-area-inset-bottom));background:#121312;border-top:1px solid var(--hairline)}
+  .intro.out{transform:translateY(40px)}
+  .intro .inner{max-width:1120px;margin:0 auto;display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);grid-template-areas:"meta ." "h1 p" "h1 row" "h1 foot";column-gap:clamp(32px,5vw,72px);align-items:end}
+  .intro .inner>.meta{grid-area:meta}
+  .intro h1{grid-area:h1;margin:var(--s-2) 0 0;font-size:clamp(40px,min(5vw,7.5vh),68px)}
+  .intro p{grid-area:p;margin:0 0 var(--s-4)}
+  .intro .row{grid-area:row}
+  .intro .inner>.foot{grid-area:foot}
+}
+@media (min-width:700px) and (max-width:999px){
+  .intro .inner{grid-template-areas:"meta meta" "h1 p" "row row" "foot foot";align-items:center}
+  .intro h1{margin-bottom:var(--s-4)}
+  .intro p{margin:0}
+}
 
 /* ---------- hojas y capas ---------- */
 .scrim{position:fixed;inset:0;z-index:30;background:rgba(10,11,10,.72);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);display:grid;align-items:end;animation:fade var(--dur) var(--ease-tech)}

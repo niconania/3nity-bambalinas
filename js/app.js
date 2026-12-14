@@ -561,6 +561,8 @@ import { sendOrder, downloadFiles } from './send.js';
   });
 
   // ---------- intro con demo ----------
+  // En pantallas anchas la portada va abajo: el escenario termina donde ella empieza.
+  new ResizeObserver(([e]) => document.documentElement.style.setProperty('--intro-h', `${Math.ceil(e.borderBoxSize?.[0]?.blockSize ?? e.target.offsetHeight)}px`)).observe($('#intro'));
   const DEMOS = [
     { name: 'Sofía', theme: 'copos', rot: 0, color: 'dorado', highlight: false },
     { name: 'Jessica', theme: 'mono', rot: 0, color: 'rojo', highlight: false, font: 'caligrafica' },
@@ -579,6 +581,7 @@ import { sendOrder, downloadFiles } from './send.js';
   }
   function startApp() {
     clearInterval(demoTimer);
+    document.body.classList.remove('intro-on');
     $('#intro').classList.add('out');
     setTimeout(() => $('#intro').classList.add('hidden'), 600);
     lastKey = '';
