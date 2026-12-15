@@ -14,7 +14,7 @@ export const CONFIG = {
     appsScriptUrl: 'https://script.google.com/macros/s/AKfycbyU9H1zu3AyxUxrTSYCzOPEolO7vZN-CJKLTh4agLH4qGo4k6zxOM8sOSKjnenCkXHO/exec',
   },
 
-  precio: 4, // USD por bambalina
+  precio: 4.5, // USD por bambalina
   maxNombre: 14,
   nombreEjemplo: 'Tu nombre',
 

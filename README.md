@@ -71,7 +71,7 @@ vez de mandarse por correo.
 Todo lo que depende del negocio está en ese archivo:
 
 - **`correo`**: a dónde llegan los pedidos.
-- **`precio`**: USD por bambalina (hoy 4.00).
+- **`precio`**: USD por bambalina (hoy 4.50).
 - **`colores`**: los filamentos del inventario. Para agregar uno, copia una línea y
   cambia `id`, `nombre` y `hex` (el color de la vista 3D). `metal` (0 a 1) da
   brillo metálico en la vista previa; `muestra` es el degradado del botón.
