@@ -69,7 +69,7 @@ function plateCols(n) {
 
 let plantilla = null;
 async function settings() {
-  if (!plantilla) plantilla = await (await fetch(new URL('../bambu/h2d-0.4.json', import.meta.url))).json();
+  if (!plantilla) plantilla = await (await fetch(new URL('../bambu/h2d-0.4.json', import.meta.url), { cache: 'no-cache' })).json();
   return JSON.parse(JSON.stringify(plantilla));
 }
 

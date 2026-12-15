@@ -129,7 +129,9 @@ El `.3mf` es para la **Bambu Lab H2D (boquilla 0.4, capa 0.20 mm Standard)**.
 
 Se imprimen acostadas, con el nombre hacia arriba y sin soportes.
 
-La plantilla de ajustes está en `bambu/h2d-0.4.json`. Los 4 colores de
+La plantilla de ajustes está en `bambu/h2d-0.4.json`. Parte del perfil
+"0.24mm Standard @BBL H2D" (capa de 0.24 mm) con el generador de pared Arachne
+y las paredes exterior e interior en 0.4 mm. Los 4 colores de
 `js/config.js` corresponden a los 4 filamentos de la plantilla, en el mismo orden:
 si se agrega un color, también hay que agregar su filamento ahí.
 
